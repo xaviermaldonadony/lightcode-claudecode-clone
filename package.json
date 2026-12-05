@@ -1,0 +1,15 @@
+{
+  "name": "bun-monorepo",
+  "private": true,
+  "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:server": "bun --cwd apps/server dev",
+    "dev:cli": "bun --cwd apps/cli dev",
+    "start:server": "bun --cwd apps/server start",
+    "start:cli": "bun --cwd apps/cli start"
+  }
+}
