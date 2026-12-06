@@ -25,6 +25,20 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Serve by default-exporting `{ port, fetch: app.fetch }`; don't call `Bun.serve()`.
 - Return JSON with `c.json()`; handle errors globally in `app.onError()`.
 
+## Commits
+- Title: conventional commit, `type(scope): summary` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`), lowercase, no trailing period.
+- Body: one bullet per change, each a single line of what changed. No paragraphs, no filler.
+- Bullets are light but concrete: name the file, package, or behavior affected. Skip any bullet that just restates the title.
+- Example:
+
+  ```
+  feat(cli): wire the CLI to the server with a typed Hono client
+
+  - split Hono routes into apps/server/src/app.ts and export AppType
+  - add @hono/client to the CLI and create lib/client.ts
+  - ping /api/health on the About screen and display server status
+  ```
+
 ## Planning
 - Save plans in the `.plans/` folder of the app or package they're for (e.g. `apps/cli/.plans/NNNN-<topic>.md`, kebab-case, next number in that folder). Every `.plans/` folder is gitignored; never commit plans.
 - Put lasting rules from a plan into this file.
