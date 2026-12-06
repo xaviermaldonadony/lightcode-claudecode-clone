@@ -1,17 +1,7 @@
-import { createCliRenderer, TextAttributes } from '@opentui/core';
+import { createCliRenderer } from '@opentui/core';
 import { createRoot } from '@opentui/react';
-import { formatAppLabel } from '@lightcode/shared';
-
-function App() {
-  return (
-    <box alignItems='center' justifyContent='center' flexGrow={1}>
-      <box justifyContent='center' alignItems='flex-end'>
-        <ascii-font font='tiny' text='OpenTUI' />
-        <text attributes={TextAttributes.DIM}>What will you build?</text>
-      </box>
-    </box>
-  );
-}
+import { RouterProvider } from 'react-router';
+import { router } from './routes/router';
 
 const renderer = await createCliRenderer();
-createRoot(renderer).render(<App />);
+createRoot(renderer).render(<RouterProvider router={router} />);

@@ -9,11 +9,26 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Apps depend on it with `"@lightcode/shared": "workspace:*"`. Use `import type` for types.
 
 ## CLI (`apps/cli`)
+- Built with OpenTUI (React). Invoke the `opentui` skill before any UI, layout, keyboard or TUI-testing work.
 - Never call `process.exit()`; it leaves the terminal broken. Use `renderer.destroy()`.
+- Structure `src/` by type: `screens/`, `components/`, `routes/`. `index.tsx` only creates the renderer and renders `RouterProvider`.
+- Name files in kebab-case with matching PascalCase exports (`home-header.tsx` → `HomeHeader`).
+- Name screens `<name>-screen.tsx` and prefix their components with the screen name (`home-prompt.tsx`).
+
+### Routing (`react-router` v8, memory router)
+- `src/routes/`: `router.tsx` (route table), `paths.ts` (path constants), `commands.ts` (slash commands → paths), `root-layout.tsx` (shell with `<Outlet />`).
+- Add a screen: a path in `paths.ts`, a child route in `router.tsx`, optionally a command in `commands.ts`.
+- Navigate with `navigate(paths.x)`, never raw strings. Pass data via `navigate(path, { state })`; the target screen exports its state type.
+- Text inputs hold focus, so global keys use Esc or modifiers, not bare letters. Esc-to-home lives in `RootLayout`.
 
 ## Server (`apps/server`)
 - Serve by default-exporting `{ port, fetch: app.fetch }`; don't call `Bun.serve()`.
 - Return JSON with `c.json()`; handle errors globally in `app.onError()`.
 
+## Planning
+- Save plans in the `.plans/` folder of the app or package they're for (e.g. `apps/cli/.plans/NNNN-<topic>.md`, kebab-case, next number in that folder). Every `.plans/` folder is gitignored; never commit plans.
+- Put lasting rules from a plan into this file.
+
 ## Testing
 - No tests yet. Use `bun test` if adding them.
+- CLI screens can be tested headlessly with `testRender` from `@opentui/react/test-utils`.

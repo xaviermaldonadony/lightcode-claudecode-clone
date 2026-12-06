@@ -39,3 +39,6 @@ pnpm-debug.log*
 lerna-debug.log*
 *.log
 prog.text
+
+# Local planning notes (kept on disk, not committed)
+.plans/
