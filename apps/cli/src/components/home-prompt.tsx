@@ -1,5 +1,6 @@
 import type { KeyBinding, TextareaRenderable } from '@opentui/core';
 import { useRef } from 'react';
+import { z } from 'zod';
 
 // Enter submits; Shift+Enter, Alt+Enter or Ctrl+J insert a newline.
 // Shift+Enter is only detected by terminals with the Kitty keyboard protocol.
@@ -8,6 +9,9 @@ const keyBindings: KeyBinding[] = [
   { name: 'return', shift: true, action: 'newline' },
   { name: 'return', meta: true, action: 'newline' },
 ];
+
+// Whitespace-only input is not a prompt; submit the trimmed text.
+const promptSchema = z.string().trim().min(1);
 
 type HomePromptProps = {
   // Return false to keep the input (e.g. so the user can fix a typo).
@@ -19,10 +23,12 @@ export function HomePrompt({ onSubmit }: HomePromptProps) {
 
   function handleSubmit() {
     const textarea = textareaRef.current;
-    const value = textarea?.plainText.trim();
-    if (!textarea || !value) return;
+    if (!textarea) return;
 
-    if (onSubmit?.(value) === false) return;
+    const parsed = promptSchema.safeParse(textarea.plainText);
+    if (!parsed.success) return;
+
+    if (onSubmit?.(parsed.data) === false) return;
     textarea.clear();
   }
 

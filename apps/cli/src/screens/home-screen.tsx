@@ -15,11 +15,12 @@ export function HomeScreen() {
 
   function handleSubmit(value: string) {
     setError(null);
+    const command = value.trim();
 
-    if (COMMAND_PATTERN.test(value)) {
-      const path = commands[value];
+    if (COMMAND_PATTERN.test(command)) {
+      const path = commands[command];
       if (!path) {
-        setError(`Unknown command: ${value}`);
+        setError(`Unknown command: ${command}`);
         return false;
       }
       navigate(path);

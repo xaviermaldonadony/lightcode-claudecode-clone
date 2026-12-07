@@ -2,6 +2,12 @@
 
 Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and per-app `package.json`.
 
+## Validation (all apps)
+- Parse untrusted or untyped data with a Zod schema instead of casting with `as`: route state, server responses, env vars, JSON, CLI args.
+- Derive types from schemas with `z.infer<typeof schema>`; don't hand-write a matching type.
+- Use `safeParse` where a fallback UI or default makes sense, `parse` where invalid data is a bug.
+- Name schemas `<thing>Schema` (camelCase) and their types `<Thing>` (PascalCase).
+
 ## Packages (`packages/`)
 - `packages/shared` (`@lightcode/shared`) holds only code shared by apps. Keep it minimal: small pure helpers and types, no deps, no build step.
 - Export from `src/index.ts`; the package is consumed as TypeScript source.
@@ -16,14 +22,20 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Name screens `<name>-screen.tsx` and prefix their components with the screen name (`home-prompt.tsx`).
 
 ### Routing (`react-router` v8, memory router)
-- `src/routes/`: `router.tsx` (route table), `paths.ts` (path constants), `commands.ts` (slash commands → paths), `root-layout.tsx` (shell with `<Outlet />`).
-- Add a screen: a path in `paths.ts`, a child route in `router.tsx`, optionally a command in `commands.ts`.
-- Navigate with `navigate(paths.x)`, never raw strings. Pass data via `navigate(path, { state })`; the target screen exports its state type.
-- Text inputs hold focus, so global keys use Esc or modifiers, not bare letters. Esc-to-home lives in `RootLayout`.
+- `src/routes/`: `router.tsx` (route table), `paths.ts` (path constants), `commands.ts` (slash commands → paths).
+- Add a screen: a path in `paths.ts`, a route in `router.tsx`, optionally a command in `commands.ts`.
+- Navigate with `navigate(paths.x)`, never raw strings. Pass data via `navigate(path, { state })`; the target screen exports a Zod schema (`chatStateSchema`) and its inferred type (`ChatState`), and reads state with `schema.safeParse(useLocation().state)`, never an `as` cast.
+- Text inputs hold focus, so global keys use Esc or modifiers, not bare letters.
+
+### Server calls
+- Call the server only through the typed Hono RPC client (`hc<AppType>`) in `src/lib/client.ts`, never raw `fetch`. Add one helper there per endpoint.
+- When a library makes the request itself (e.g. AI SDK `useCompletion`), export the endpoint URL from `client.ts` via RPC (`client.api.x.$url().toString()`, e.g. `llmUrl`) and pass that; never hard-code a path. Only the path is type-checked this way, so keep the library's request body in sync with the server's Zod schema.
 
 ## Server (`apps/server`)
 - Serve by default-exporting `{ port, fetch: app.fetch }`; don't call `Bun.serve()`.
 - Return JSON with `c.json()`; handle errors globally in `app.onError()`.
+- Chain every route onto `routes` in `src/app.ts` so `AppType` carries its types to the CLI.
+- Validate request input (query, JSON body) with `zValidator` from `@hono/zod-validator` and a Zod schema, then read it via `c.req.valid(...)`, not `c.req.json()`/`c.req.query()`. Invalid input gets a 400 before the handler runs, and the types reach the CLI through `AppType`.
 
 ## Commits
 - Title: conventional commit, `type(scope): summary` (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`), lowercase, no trailing period.

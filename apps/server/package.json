@@ -12,8 +12,12 @@
     "build": "bun build src/index.ts --outdir=dist --target=bun"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.115",
+    "@hono/zod-validator": "^0.9.1",
     "@lightcode/shared": "workspace:*",
-    "hono": "latest"
+    "ai": "^7.1.1",
+    "hono": "latest",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bun": "latest",
