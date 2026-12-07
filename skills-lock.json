@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "hono": {
+      "commit": "e54ce51f6effaeb574ebd2629e89e086e14a2db3",
+      "computedHash": "b9aa6ed86fce02216f2f43c4b5c651ba0055f0785a568d84fc446721fc832172",
+      "skillPath": "skills/hono/SKILL.md",
+      "source": "honojs/skills",
+      "sourceType": "github"
+    },
+    "opentui": {
+      "commit": "0d61d6d89e3807528fd997c632c5745422e30cae",
+      "computedHash": "804576763754e26f33bb6465f28b5ae7c00ac8d3178f34578dc1d3b97c87b4ef",
+      "skillPath": "skill/opentui/SKILL.md",
+      "source": "msmps/opentui-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
