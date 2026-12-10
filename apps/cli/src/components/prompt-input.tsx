@@ -1,4 +1,4 @@
-import type { KeyBinding, TextareaRenderable } from '@opentui/core';
+import { TextAttributes, type KeyBinding, type TextareaRenderable } from '@opentui/core';
 import { useRef } from 'react';
 import { z } from 'zod';
 
@@ -10,15 +10,21 @@ const keyBindings: KeyBinding[] = [
   { name: 'return', meta: true, action: 'newline' },
 ];
 
+// Dark gray, a step lighter than a typical terminal background, so the input reads as its own area.
+// The textarea sets its own background (and a different one when focused), so it gets the same color.
+const INPUT_BG = '#262626';
+
 // Whitespace-only input is not a prompt; submit the trimmed text.
 const promptSchema = z.string().trim().min(1);
 
-type HomePromptProps = {
+type PromptInputProps = {
+  placeholder?: string;
   // Return false to keep the input (e.g. so the user can fix a typo).
   onSubmit?: (value: string) => boolean | void;
 };
 
-export function HomePrompt({ onSubmit }: HomePromptProps) {
+// Width comes from the parent; flexShrink={0} keeps a growing sibling (e.g. a scrollbox) from squashing it.
+export function PromptInput({ onSubmit, placeholder = 'Ask anything...' }: PromptInputProps) {
   const textareaRef = useRef<TextareaRenderable>(null);
 
   function handleSubmit() {
@@ -33,11 +39,15 @@ export function HomePrompt({ onSubmit }: HomePromptProps) {
   }
 
   return (
-    <box border borderStyle='rounded' paddingX={1} width='100%' maxWidth={72}>
+    <box flexDirection='row' width='100%' flexShrink={0} backgroundColor={INPUT_BG} paddingX={1} paddingY={1}>
+      <text attributes={TextAttributes.DIM}>› </text>
       <textarea
         ref={textareaRef}
         focused
-        placeholder='Ask anything...'
+        flexGrow={1}
+        backgroundColor={INPUT_BG}
+        focusedBackgroundColor={INPUT_BG}
+        placeholder={placeholder}
         keyBindings={keyBindings}
         onSubmit={handleSubmit}
         minHeight={1}

@@ -13,6 +13,7 @@
     "@lightcode/shared": "workspace:*",
     "@opentui/core": "latest",
     "@opentui/react": "latest",
+    "ai": "7.1.1",
     "hono": "latest",
     "react": ">=19.0.0",
     "react-router": "^8.5.3",

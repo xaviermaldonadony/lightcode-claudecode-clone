@@ -19,7 +19,7 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Never call `process.exit()`; it leaves the terminal broken. Use `renderer.destroy()`.
 - Structure `src/` by type: `screens/`, `components/`, `routes/`. `index.tsx` only creates the renderer and renders `RouterProvider`.
 - Name files in kebab-case with matching PascalCase exports (`home-header.tsx` → `HomeHeader`).
-- Name screens `<name>-screen.tsx` and prefix their components with the screen name (`home-prompt.tsx`).
+- Name screens `<name>-screen.tsx` and prefix their components with the screen name (`chat-message.tsx`). Components used by several screens get no prefix (`prompt-input.tsx`).
 
 ### Routing (`react-router` v8, memory router)
 - `src/routes/`: `router.tsx` (route table), `paths.ts` (path constants), `commands.ts` (slash commands → paths).
@@ -29,12 +29,14 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 
 ### Server calls
 - Call the server only through the typed Hono RPC client (`hc<AppType>`) in `src/lib/client.ts`, never raw `fetch`. Add one helper there per endpoint.
-- When a library makes the request itself (e.g. AI SDK `useCompletion`), export the endpoint URL from `client.ts` via RPC (`client.api.x.$url().toString()`, e.g. `llmUrl`) and pass that; never hard-code a path. Only the path is type-checked this way, so keep the library's request body in sync with the server's Zod schema.
+- When a library makes the request itself (e.g. AI SDK `useChat` via `DefaultChatTransport`), export the endpoint URL from `client.ts` via RPC (`client.api.x.$url().toString()`, e.g. `chatUrl`) and pass that; never hard-code a path. Only the path is type-checked this way, so keep the library's request body in sync with the server's Zod schema.
 
 ## Server (`apps/server`)
 - Serve by default-exporting `{ port, fetch: app.fetch }`; don't call `Bun.serve()`.
-- Return JSON with `c.json()`; handle errors globally in `app.onError()`.
-- Chain every route onto `routes` in `src/app.ts` so `AppType` carries its types to the CLI.
+- Return JSON with `c.json()`; handle errors globally in `app.onError()` in `src/app.ts`.
+- Flat layout: `src/index.ts` (serve), `src/app.ts` (compose), `src/routes/<group>.ts` (one file per route group, no subfolders).
+- A route group file exports a chained `new Hono()` named `<group>Routes` (e.g. `chatRoutes` in `routes/chat.ts`) with its Zod schemas at the top; its paths are relative to its mount point.
+- Mount each group in `src/app.ts` with `.route('/<group>', <group>Routes)` on the chained `app` (base path `/api`) so `AppType` carries its types to the CLI.
 - Validate request input (query, JSON body) with `zValidator` from `@hono/zod-validator` and a Zod schema, then read it via `c.req.valid(...)`, not `c.req.json()`/`c.req.query()`. Invalid input gets a 400 before the handler runs, and the types reach the CLI through `AppType`.
 
 ## Commits

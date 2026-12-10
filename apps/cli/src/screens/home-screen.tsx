@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { HomeHeader } from '../components/home-header';
-import { HomePrompt } from '../components/home-prompt';
+import { PromptInput } from '../components/prompt-input';
 import { commands } from '../routes/commands';
 import { paths } from '../routes/paths';
 import type { ChatState } from './chat-screen';
@@ -33,7 +33,9 @@ export function HomeScreen() {
   return (
     <box alignItems='center' justifyContent='center' flexGrow={1} gap={1} paddingX={2}>
       <HomeHeader />
-      <HomePrompt onSubmit={handleSubmit} />
+      <box width='100%' maxWidth={72}>
+        <PromptInput onSubmit={handleSubmit} />
+      </box>
       {error && <text fg='red'>{error}</text>}
     </box>
   );
