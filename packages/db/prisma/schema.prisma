@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MessageRole { // matches UIMessage.role; the system prompt stays in code
+  user
+  assistant
+}
+
+enum RunStatus {
+  running
+  completed
+  failed
+  cancelled // Esc or client disconnect; the server can't tell them apart
+}
+
+model Session {
+  id        String   @id @default(cuid()) // created by the server; also the CLI's useChat id
+  title     String // from the prompt that started the session
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt // set on every new run, for "most recent" sorting
+  runs      Run[]
+}
+
+// One user message and the attempt to answer it.
+model Run {
+  id           Int       @id @default(autoincrement()) // also the order within a session
+  sessionId    String
+  session      Session   @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  status       RunStatus @default(running)
+  model        String
+  error        String?
+  finishReason String?
+  inputTokens  Int? // token counts are set on completed runs only
+  outputTokens Int?
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+  messages     Message[]
+
+  @@index([sessionId, id])
+}
+
+model Message {
+  id        String      @id // AI SDK message id
+  runId     Int
+  run       Run         @relation(fields: [runId], references: [id], onDelete: Cascade)
+  seq       Int         @default(autoincrement())
+  role      MessageRole
+  parts     Json        @db.Json // not jsonb: key order matters
+  createdAt DateTime    @default(now())
+
+  @@index([runId, seq])
+}

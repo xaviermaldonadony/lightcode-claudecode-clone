@@ -1,0 +1,24 @@
+{
+  "name": "@lightcode/db",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:push": "bun --env-file=../../apps/server/.env prisma db push && prisma generate",
+    "db:reset": "bun --env-file=../../apps/server/.env prisma db push --force-reset && prisma generate",
+    "db:studio": "bun --env-file=../../apps/server/.env prisma studio"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "prisma": "7.10.1",
+    "typescript": "latest"
+  }
+}

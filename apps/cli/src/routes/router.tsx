@@ -5,5 +5,5 @@ import { paths } from './paths';
 
 export const router = createMemoryRouter([
   { path: paths.home, element: <HomeScreen /> },
-  { path: paths.chat, element: <ChatScreen /> },
+  { path: paths.session, element: <ChatScreen /> },
 ]);

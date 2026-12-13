@@ -1,20 +1,14 @@
-import { routes } from "./app"
-
-// Error handling
-routes.onError((err, c) => {
-  console.error(err)
-  return c.json({
-    success: false,
-    message: err.message || "Internal Server Error"
-  }, 500)
-})
+import { app } from "./app"
+import { failStaleRuns } from "./session-store"
 
 // Bun runtime port configuration
 const port = parseInt(process.env.PORT || "3000", 10)
 
 console.log(`Hono server is starting on port ${port}...`)
 
+await failStaleRuns()
+
 export default {
   port,
-  fetch: routes.fetch
+  fetch: app.fetch
 }

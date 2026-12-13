@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { TextAttributes } from '@opentui/core';
+import { generatePath, useNavigate } from 'react-router';
 import { HomeHeader } from '../components/home-header';
-import { HomePrompt } from '../components/home-prompt';
+import { PromptInput } from '../components/prompt-input';
+import { createSession } from '../lib/client';
 import { commands } from '../routes/commands';
 import { paths } from '../routes/paths';
 import type { ChatState } from './chat-screen';
@@ -12,8 +14,22 @@ const COMMAND_PATTERN = /^\/[^\s/]+$/;
 export function HomeScreen() {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
+  // Create the session before navigating: the chat screen then streams the reply under its final URL.
+  async function startSession(prompt: string) {
+    setCreating(true);
+    try {
+      const { id } = await createSession(prompt);
+      navigate(generatePath(paths.session, { id }), { state: { prompt } satisfies ChatState });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setCreating(false);
+    }
+  }
 
   function handleSubmit(value: string) {
+    if (creating) return false;
     setError(null);
     const command = value.trim();
 
@@ -27,13 +43,18 @@ export function HomeScreen() {
       return;
     }
 
-    navigate(paths.chat, { state: { prompt: value } satisfies ChatState });
+    // Keep the text until we navigate away, so a failed request can be retried.
+    void startSession(value);
+    return false;
   }
 
   return (
     <box alignItems='center' justifyContent='center' flexGrow={1} gap={1} paddingX={2}>
       <HomeHeader />
-      <HomePrompt onSubmit={handleSubmit} />
+      <box width='100%' maxWidth={72}>
+        <PromptInput onSubmit={handleSubmit} />
+      </box>
+      {creating && <text attributes={TextAttributes.DIM}>Creating session...</text>}
       {error && <text fg='red'>{error}</text>}
     </box>
   );

@@ -6,6 +6,9 @@ dist/
 build/
 out/
 
+# Generated Prisma client (recreated by postinstall)
+packages/db/src/generated/
+
 # Environment variables & secrets (per-app, never in packages/shared)
 .env
 .env.*
