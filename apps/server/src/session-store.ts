@@ -58,6 +58,7 @@ export async function getSession(id: string) {
 }
 
 // Starts a run in an existing session (check with sessionExists first) and saves its user message.
+// A run that only continues the last assistant message (after the CLI ran its tools) has no new user message.
 export async function startRun({
   sessionId,
   model,
@@ -65,7 +66,7 @@ export async function startRun({
 }: {
   sessionId: string;
   model: string;
-  message: UIMessage;
+  message?: UIMessage;
 }): Promise<number> {
   return db.$transaction(async (tx) => {
     await tx.session.update({ where: { id: sessionId }, data: { updatedAt: new Date() } });
@@ -73,7 +74,7 @@ export async function startRun({
       data: {
         sessionId,
         model,
-        messages: { create: { id: message.id, role: 'user', parts: toJson(message.parts) } },
+        messages: message ? { create: { id: message.id, role: 'user', parts: toJson(message.parts) } } : undefined,
       },
     });
     return run.id;
@@ -94,8 +95,12 @@ export async function finishRun({ runId, status, error, finishReason, usage, mes
       },
     });
     if (message && hasContent(message)) {
-      await tx.message.create({
-        data: { id: message.id, runId, role: 'assistant', parts: toJson(message.parts) },
+      // A run that continues an assistant message (after tool results) has the same id: update it in place.
+      const parts = toJson(message.parts);
+      await tx.message.upsert({
+        where: { id: message.id },
+        create: { id: message.id, runId, role: 'assistant', parts },
+        update: { parts },
       });
     }
   });

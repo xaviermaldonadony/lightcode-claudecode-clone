@@ -1,0 +1,11 @@
+import { z } from "zod"
+import { defineTool } from "./define-tool"
+
+export const grep = defineTool({
+  description: "Search file contents with a regular expression. Returns 'path:line:text' matches.",
+  inputSchema: z.object({
+    pattern: z.string().min(1).describe("JavaScript regular expression."),
+    path: z.string().optional().describe("Directory to search in. Defaults to the workspace root."),
+    glob: z.string().optional().describe("Only search files matching this glob, for example '*.ts'."),
+  }),
+})

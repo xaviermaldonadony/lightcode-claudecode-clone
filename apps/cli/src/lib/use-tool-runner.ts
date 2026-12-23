@@ -1,0 +1,121 @@
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { getExecutor, type Executor, type Workspace } from '@lightcode/tools/execute';
+
+// What the UI shows for a tool call that hasn't produced a result yet (beyond "running").
+export type ToolActivity = 'awaiting' | 'queued' | 'running';
+
+// The result of one tool call, ready to hand to useChat's addToolOutput.
+export type ToolOutput = { toolCallId: string; toolName: string } & ({ output: unknown } | { errorText: string });
+
+type Call = { toolCallId: string; toolName: string; input: unknown; executor: Executor };
+
+const DENIED_TEXT = 'The user denied this action. Do not retry it unchanged; adapt or ask what they want.';
+const STOPPED_TEXT = 'Stopped by the user.';
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+// Runs the tools the model asks for, on this machine. 'auto' tools start at once; 'ask' tools wait for approve()/deny(),
+// one at a time. Every call ends with exactly one report(): an output, or an errorText the model can read.
+export function useToolRunner(workspace: Workspace, report: (output: ToolOutput) => void) {
+  const [pending, setPending] = useState<Call[]>([]);
+  const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
+  const controllers = useRef(new Map<string, AbortController>());
+  // After Esc, the tool results must not restart the reply the user just stopped.
+  const halted = useRef(false);
+
+  const start = useCallback(
+    (call: Call) => {
+      const controller = new AbortController();
+      controllers.current.set(call.toolCallId, controller);
+      setRunning((current) => new Set(current).add(call.toolCallId));
+      const finish = (output: ToolOutput) => {
+        controllers.current.delete(call.toolCallId);
+        report(output);
+        setRunning((current) => {
+          const next = new Set(current);
+          next.delete(call.toolCallId);
+          return next;
+        });
+      };
+      call.executor.run(call.input, { ws: workspace, signal: controller.signal }).then(
+        (output) => finish({ toolCallId: call.toolCallId, toolName: call.toolName, output }),
+        (error: unknown) =>
+          finish({
+            toolCallId: call.toolCallId,
+            toolName: call.toolName,
+            errorText: controller.signal.aborted ? STOPPED_TEXT : messageOf(error),
+          }),
+      );
+    },
+    [report, workspace],
+  );
+
+  // Pass to useChat's onToolCall. Don't await anything here (the AI SDK warns about deadlocks).
+  const onToolCall = useCallback(
+    (toolCall: { toolCallId: string; toolName: string; input: unknown; dynamic?: boolean }) => {
+      const executor = getExecutor(toolCall.toolName);
+      if (toolCall.dynamic || !executor) {
+        report({ toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, errorText: `Unknown tool: ${toolCall.toolName}` });
+        return;
+      }
+      const call = { toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, input: toolCall.input, executor };
+      if (executor.approval === 'auto') start(call);
+      else setPending((current) => [...current, call]);
+    },
+    [report, start],
+  );
+
+  const approve = useCallback(() => {
+    const [next, ...rest] = pending;
+    if (!next) return;
+    setPending(rest);
+    start(next);
+  }, [pending, start]);
+
+  const deny = useCallback(() => {
+    const [next, ...rest] = pending;
+    if (!next) return;
+    setPending(rest);
+    report({ toolCallId: next.toolCallId, toolName: next.toolName, errorText: DENIED_TEXT });
+  }, [pending, report]);
+
+  // Esc: abort running tools and refuse the waiting ones. Returns true if there was anything to stop.
+  const haltAll = useCallback(() => {
+    const active = controllers.current.size > 0 || pending.length > 0;
+    halted.current = true;
+    for (const controller of controllers.current.values()) controller.abort();
+    for (const call of pending) report({ toolCallId: call.toolCallId, toolName: call.toolName, errorText: STOPPED_TEXT });
+    setPending([]);
+    return active;
+  }, [pending, report]);
+
+  // A new user message starts a fresh turn: results may restart the reply again.
+  const resume = useCallback(() => {
+    halted.current = false;
+  }, []);
+
+  const isHalted = useCallback(() => halted.current, []);
+
+  const activity = useMemo(() => {
+    const map = new Map<string, ToolActivity>();
+    pending.forEach((call, index) => map.set(call.toolCallId, index === 0 ? 'awaiting' : 'queued'));
+    for (const id of running) map.set(id, 'running');
+    return map;
+  }, [pending, running]);
+
+  const current = pending[0];
+  return {
+    activity,
+    // Waiting for the user's yes/no, or still running.
+    active: pending.length > 0 || running.size > 0,
+    awaiting: current ? { toolName: current.toolName, summary: current.executor.summarize(current.input) } : null,
+    onToolCall,
+    approve,
+    deny,
+    haltAll,
+    resume,
+    isHalted,
+  };
+}

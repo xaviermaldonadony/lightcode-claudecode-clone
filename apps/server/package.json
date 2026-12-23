@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./app": "./src/app.ts"
+    "./app": "./src/app.ts",
+    "./agent": "./src/agent.ts"
   },
   "scripts": {
     "start": "bun run src/index.ts",
@@ -16,6 +17,7 @@
     "@hono/zod-validator": "^0.9.1",
     "@lightcode/db": "workspace:*",
     "@lightcode/shared": "workspace:*",
+    "@lightcode/tools": "workspace:*",
     "ai": "^7.1.1",
     "hono": "5.0.2",
     "zod": "^4.6.7"
