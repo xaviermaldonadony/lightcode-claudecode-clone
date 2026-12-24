@@ -35,6 +35,7 @@ export function defineExecutor<N extends ToolName>(name: N, impl: Implementation
       const parsed = schema.safeParse(input);
       return parsed.success ? impl.summary(parsed.data as ToolInput<N>) : '';
     },
-    run: (input, ctx) => impl.execute(parse(input), ctx),
+    // async, so invalid input rejects like any other failure instead of throwing at the caller.
+    run: async (input, ctx) => impl.execute(parse(input), ctx),
   };
 }

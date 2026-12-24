@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getExecutor } from './executors';
@@ -83,7 +83,26 @@ describe('tools', () => {
     await expect(pending).rejects.toBeDefined();
   });
 
-  test('invalid input is rejected by the shared schema', async () => {
-    await expect(run('read_file', { path: 5 })).rejects.toThrow();
+  // `sleep` runs as a child of bash here, and holds the output pipe open if only bash is killed.
+  test('bash stops its child processes when aborted', async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    const pending = getExecutor('bash')?.run({ command: 'sleep 4; echo done' }, { ws, signal: controller.signal });
+    setTimeout(() => controller.abort(), 100);
+    await expect(pending).rejects.toBeDefined();
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  test('write_file refuses a symlink to a missing file outside the workspace', async () => {
+    const target = join(base, 'outside', 'missing.txt');
+    symlinkSync(target, join(ws.root, 'dangling.txt'));
+    await expect(run('write_file', { path: 'dangling.txt', content: 'x' })).rejects.toThrow('symlink');
+    expect(existsSync(target)).toBe(false);
+  });
+
+  test('invalid input rejects instead of throwing synchronously', async () => {
+    // Not through run(): being async, it would hide a synchronous throw.
+    const result = getExecutor('read_file')?.run({ path: 5 }, { ws, signal: new AbortController().signal });
+    await expect(result).rejects.toThrow();
   });
 });

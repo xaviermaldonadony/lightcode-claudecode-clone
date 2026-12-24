@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { lstatSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 // The guardrail: every file tool resolves its paths through here, so the agent can only
@@ -28,6 +28,10 @@ function realpathOfExisting(path: string): string {
       const code = error instanceof Error && 'code' in error ? error.code : undefined;
       // ENOENT: not there yet. ENOTDIR: an ancestor is a file. Anything else (e.g. EACCES) is a real failure.
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+      // The link exists but its target doesn't: writing to it would create the target, wherever that is.
+      if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
+        throw new Error(`Path goes through a symlink to a missing target: ${current}`);
+      }
       const parent = dirname(current);
       if (parent === current) throw error;
       missing.push(current.slice(parent.length).replace(/^[\\/]+/, ''));

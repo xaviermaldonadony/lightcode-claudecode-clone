@@ -7,20 +7,32 @@ export const bash = defineExecutor('bash', {
   approval: 'ask',
   summary: ({ command }) => command,
   async execute({ command }, { ws, signal }) {
+    signal.throwIfAborted();
     const timeout = AbortSignal.timeout(BASH_TIMEOUT_MS);
+    const stop = AbortSignal.any([signal, timeout]);
     const proc = Bun.spawn(['bash', '-c', command], {
       cwd: ws.root,
       env: { PATH: process.env.PATH, HOME: process.env.HOME, LANG: process.env.LANG },
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'pipe',
-      signal: AbortSignal.any([signal, timeout]),
+      // Its own process group, so killing it also stops the processes the command started. Otherwise
+      // they keep running and hold the output pipes open, and the reads below never finish.
+      detached: true,
     });
+    const killGroup = () => {
+      try {
+        process.kill(-proc.pid, 'SIGKILL');
+      } catch {
+        // The whole group has already exited.
+      }
+    };
+    stop.addEventListener('abort', killGroup, { once: true });
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(proc.stdout).text(),
       new Response(proc.stderr).text(),
       proc.exited,
-    ]);
+    ]).finally(() => stop.removeEventListener('abort', killGroup));
     signal.throwIfAborted();
     return {
       exitCode,

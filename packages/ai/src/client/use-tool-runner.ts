@@ -22,7 +22,14 @@ function messageOf(error: unknown): string {
 // Runs the tools the model asks for, on this machine. 'auto' tools start at once; 'ask' tools wait for approve()/deny(),
 // one at a time. Every call ends with exactly one report(): an output, or an errorText the model can read.
 export function useToolRunner(workspace: Workspace, report: (output: ToolOutput) => void) {
-  const [pending, setPending] = useState<Call[]>([]);
+  // Calls waiting for approval, oldest first. The ref is the truth and the state mirrors it for
+  // rendering: two key presses before a re-render must not approve the same call twice.
+  const pendingRef = useRef<Call[]>([]);
+  const [pending, setPendingState] = useState<Call[]>([]);
+  const setPending = useCallback((calls: Call[]) => {
+    pendingRef.current = calls;
+    setPendingState(calls);
+  }, []);
   const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
   const controllers = useRef(new Map<string, AbortController>());
   // After Esc, the tool results must not restart the reply the user just stopped.
@@ -65,34 +72,33 @@ export function useToolRunner(workspace: Workspace, report: (output: ToolOutput)
       }
       const call = { toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, input: toolCall.input, executor };
       if (executor.approval === 'auto') start(call);
-      else setPending((current) => [...current, call]);
+      else setPending([...pendingRef.current, call]);
     },
-    [report, start],
+    [report, setPending, start],
   );
 
   const approve = useCallback(() => {
-    const [next, ...rest] = pending;
+    const [next, ...rest] = pendingRef.current;
     if (!next) return;
     setPending(rest);
     start(next);
-  }, [pending, start]);
+  }, [setPending, start]);
 
   const deny = useCallback(() => {
-    const [next, ...rest] = pending;
+    const [next, ...rest] = pendingRef.current;
     if (!next) return;
     setPending(rest);
     report({ toolCallId: next.toolCallId, toolName: next.toolName, errorText: DENIED_TEXT });
-  }, [pending, report]);
+  }, [report, setPending]);
 
-  // Esc: abort running tools and refuse the waiting ones. Returns true if there was anything to stop.
+  // Esc: abort running tools and refuse the waiting ones.
   const haltAll = useCallback(() => {
-    const active = controllers.current.size > 0 || pending.length > 0;
     halted.current = true;
     for (const controller of controllers.current.values()) controller.abort();
-    for (const call of pending) report({ toolCallId: call.toolCallId, toolName: call.toolName, errorText: STOPPED_TEXT });
+    const waiting = pendingRef.current;
     setPending([]);
-    return active;
-  }, [pending, report]);
+    for (const call of waiting) report({ toolCallId: call.toolCallId, toolName: call.toolName, errorText: STOPPED_TEXT });
+  }, [report, setPending]);
 
   // A new user message starts a fresh turn: results may restart the reply again.
   const resume = useCallback(() => {
