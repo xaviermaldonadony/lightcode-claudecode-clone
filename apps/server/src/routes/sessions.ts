@@ -3,7 +3,6 @@ import {
   convertToModelMessages,
   createUIMessageStreamResponse,
   generateId,
-  isToolUIPart,
   safeValidateUIMessages,
   type LanguageModelUsage,
   type UIMessage,
@@ -14,7 +13,14 @@ import { zValidator } from '@hono/zod-validator';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
-import { codingAgent, modelId } from '../agent';
+import { sendMessageSchema, toolDefinitions } from '@lightcode/ai';
+import {
+  applyToolResults,
+  codingAgent,
+  modelId,
+  ToolResultsError,
+  withoutUnfinishedToolCalls,
+} from '@lightcode/ai/server';
 import {
   createSession,
   failRun,
@@ -24,8 +30,6 @@ import {
   sessionExists,
   startRun,
 } from '../session-store';
-import { environmentSchema } from '../system-prompt';
-import { tools } from '../tools';
 
 // The prompt that starts a session; it becomes the title. The client sends it as the first message next.
 const createSessionSchema = z.object({
@@ -33,36 +37,6 @@ const createSessionSchema = z.object({
 });
 
 const sessionParamSchema = z.object({ id: z.string().min(1).max(100) });
-
-// The client sends either a new user message, or (after the CLI ran the tools the model asked for)
-// the results of those tool calls. The server loads the rest of the session itself.
-// Shape check only; validateUIMessages does the strict per-message validation.
-// role must be 'user' so a client can't insert assistant replies into the history.
-const newMessageSchema = z.object({
-  message: z.looseObject({
-    id: z.string().min(1).max(100),
-    role: z.literal('user'),
-    parts: z.array(z.unknown()).min(1),
-  }),
-  environment: environmentSchema,
-});
-
-// Applied only to tool calls still waiting in the last stored assistant message (see applyToolResults).
-const toolResultSchema = z.union([
-  z.object({ toolCallId: z.string().min(1).max(200), output: z.json() }),
-  z.object({
-    toolCallId: z.string().min(1).max(200),
-    errorText: z.string().max(10_000),
-  }),
-]);
-type ToolResult = z.infer<typeof toolResultSchema>;
-
-const toolResultsSchema = z.object({
-  toolResults: z.array(toolResultSchema).min(1).max(50),
-  environment: environmentSchema,
-});
-
-const sendMessageSchema = z.union([newMessageSchema, toolResultsSchema]);
 
 // "message.parts.0.text: Invalid input: ..." for the first problem Zod found.
 function issueText(issues: z.core.$ZodIssue[]): string {
@@ -88,70 +62,14 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-const finishedToolStates = new Set([
-  'output-available',
-  'output-error',
-  'output-denied',
-]);
-
-// A cancelled reply can stop mid-tool (e.g. the user quit before approving). The database keeps that
-// call, but Claude rejects a call without a result, so leave unfinished ones out of the prompt,
-// along with any message that has nothing left in it.
-function withoutUnfinishedToolCalls(messages: UIMessage[]): UIMessage[] {
-  return messages
-    .map((message) => ({
-      ...message,
-      parts: message.parts.filter(
-        (part) => !isToolUIPart(part) || finishedToolStates.has(part.state),
-      ),
-    }))
-    .filter((message) =>
-      message.parts.some((part) => part.type !== 'step-start'),
-    );
-}
-
-// Fills in the results the CLI sent for the tool calls the last assistant message is waiting on.
-// Anything else in the history stays as stored, so a client can't rewrite it.
-function applyToolResults(
-  history: UIMessage[],
-  results: ToolResult[],
-): unknown[] {
-  const last = history.at(-1);
-  const pending = new Set(
-    last?.role === 'assistant'
-      ? last.parts
-          .filter(
-            (part) => isToolUIPart(part) && part.state === 'input-available',
-          )
-          .map((part) => (isToolUIPart(part) ? part.toolCallId : ''))
-      : [],
-  );
-  if (!last || pending.size === 0) {
-    throw new HTTPException(409, {
-      message: 'No tool calls are waiting for results.',
-    });
+// applyToolResults, with its errors as HTTP ones.
+function patchHistory(...args: Parameters<typeof applyToolResults>) {
+  try {
+    return applyToolResults(...args);
+  } catch (error) {
+    if (!(error instanceof ToolResultsError)) throw error;
+    throw new HTTPException(error.reason === 'not-waiting' ? 409 : 400, { message: error.message });
   }
-  const byId = new Map(results.map((result) => [result.toolCallId, result]));
-  const unknownId = results.find((result) => !pending.has(result.toolCallId));
-  if (unknownId)
-    throw new HTTPException(400, {
-      message: `No pending tool call with id ${unknownId.toolCallId}.`,
-    });
-  const missing = [...pending].filter((id) => !byId.has(id));
-  if (missing.length)
-    throw new HTTPException(400, {
-      message: `Missing results for tool calls: ${missing.join(', ')}.`,
-    });
-
-  const parts = last.parts.map((part): unknown => {
-    if (!isToolUIPart(part) || part.state !== 'input-available') return part;
-    const result = byId.get(part.toolCallId);
-    if (!result) return part;
-    return 'errorText' in result
-      ? { ...part, state: 'output-error', errorText: result.errorText }
-      : { ...part, state: 'output-available', output: result.output };
-  });
-  return [...history.slice(0, -1), { ...last, parts }];
 }
 
 // Mounted at /api/sessions in app.ts; paths here are relative to that prefix.
@@ -199,7 +117,7 @@ export const sessionsRoutes = new Hono()
         // A bad new message is the client's mistake (400); check it alone before saving anything.
         const checked = await safeValidateUIMessages({
           messages: [body.message],
-          tools,
+          tools: toolDefinitions,
         });
         if (!checked.success) {
           // The SDK wraps a ZodError whose paths start at the array index; swap that for "message".
@@ -217,7 +135,7 @@ export const sessionsRoutes = new Hono()
         }
         messages = await validateUIMessages({
           messages: [...(await loadHistory(sessionId)), body.message],
-          tools,
+          tools: toolDefinitions,
         });
         newMessage = messages[messages.length - 1];
       } else {
@@ -228,11 +146,11 @@ export const sessionsRoutes = new Hono()
           throw new HTTPException(409, {
             message: 'No tool calls are waiting for results.',
           });
-        const history = await validateUIMessages({ messages: stored, tools });
-        const patched = applyToolResults(history, body.toolResults);
+        const history = await validateUIMessages({ messages: stored, tools: toolDefinitions });
+        const patched = patchHistory(history, body.toolResults);
         const checked = await safeValidateUIMessages({
           messages: patched,
-          tools,
+          tools: toolDefinitions,
         });
         if (!checked.success)
           throw new HTTPException(400, { message: 'Invalid tool results.' });

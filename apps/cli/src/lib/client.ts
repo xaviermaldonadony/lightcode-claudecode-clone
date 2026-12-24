@@ -1,7 +1,6 @@
 import { hc } from 'hono/client';
-import type { CodingMessage } from '@lightcode/server/agent';
 import type { AppType } from '@lightcode/server/app';
-import { toolDefinitions } from '@lightcode/tools';
+import { toolDefinitions, type CodingMessage } from '@lightcode/ai';
 import { validateUIMessages } from 'ai';
 import { z } from 'zod';
 import { SERVER_URL } from './env';

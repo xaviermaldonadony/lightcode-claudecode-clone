@@ -9,9 +9,8 @@
     "build": "bun build src/index.tsx --outdir=dist --target=bun --external \"@opentui/core-*\""
   },
   "dependencies": {
-    "@ai-sdk/react": "^4.0.196",
+    "@lightcode/ai": "workspace:*",
     "@lightcode/shared": "workspace:*",
-    "@lightcode/tools": "workspace:*",
     "@opentui/core": "latest",
     "@opentui/react": "latest",
     "ai": "7.1.1",

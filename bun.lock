@@ -9,9 +9,8 @@
       "name": "@lightcode/cli",
       "version": "1.0.0",
       "dependencies": {
-        "@ai-sdk/react": "^4.0.196",
+        "@lightcode/ai": "workspace:*",
         "@lightcode/shared": "workspace:*",
-        "@lightcode/tools": "workspace:*",
         "@opentui/core": "latest",
         "@opentui/react": "latest",
         "ai": "7.1.1",
@@ -32,18 +31,35 @@
       "name": "@lightcode/server",
       "version": "1.0.0",
       "dependencies": {
-        "@ai-sdk/anthropic": "^4.0.115",
         "@hono/zod-validator": "^0.9.1",
+        "@lightcode/ai": "workspace:*",
         "@lightcode/db": "workspace:*",
         "@lightcode/shared": "workspace:*",
-        "@lightcode/tools": "workspace:*",
-        "ai": "^7.1.1",
+        "ai": "7.1.1",
         "hono": "5.0.2",
         "zod": "^4.6.7",
       },
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "latest",
+      },
+    },
+    "packages/ai": {
+      "name": "@lightcode/ai",
+      "version": "1.0.0",
+      "dependencies": {
+        "@ai-sdk/anthropic": "^4.0.115",
+        "@ai-sdk/react": "^4.0.196",
+        "ai": "7.1.1",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "@types/react": ">=19.0.0",
+        "typescript": "latest",
+      },
+      "peerDependencies": {
+        "react": ">=19.0.0",
       },
     },
     "packages/db": {
@@ -62,16 +78,6 @@
     "packages/shared": {
       "name": "@lightcode/shared",
       "version": "1.0.0",
-    },
-    "packages/tools": {
-      "name": "@lightcode/tools",
-      "version": "1.0.0",
-      "dependencies": {
-        "zod": "^4.6.7",
-      },
-      "devDependencies": {
-        "@types/bun": "latest",
-      },
     },
   },
   "packages": {
@@ -95,6 +101,8 @@
 
     "@hono/zod-validator": ["@hono/zod-validator@0.9.1", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw=="],
 
+    "@lightcode/ai": ["@lightcode/ai@workspace:packages/ai"],
+
     "@lightcode/cli": ["@lightcode/cli@workspace:apps/cli"],
 
     "@lightcode/db": ["@lightcode/db@workspace:packages/db"],
@@ -102,8 +110,6 @@
     "@lightcode/server": ["@lightcode/server@workspace:apps/server"],
 
     "@lightcode/shared": ["@lightcode/shared@workspace:packages/shared"],
-
-    "@lightcode/tools": ["@lightcode/tools@workspace:packages/tools"],
 
     "@opentui/core": ["@opentui/core@0.9.17", "", { "dependencies": { "bun-ffi-structs": "0.3.1", "diff": "9.0.0", "string-width": "7.2.0" }, "optionalDependencies": { "@opentui/core-darwin-arm64": "0.9.17", "@opentui/core-darwin-x64": "0.9.17", "@opentui/core-linux-arm64": "0.9.17", "@opentui/core-linux-arm64-musl": "0.9.17", "@opentui/core-linux-x64": "0.9.17", "@opentui/core-linux-x64-musl": "0.9.17", "@opentui/core-win32-arm64": "0.9.17", "@opentui/core-win32-x64": "0.9.17" }, "peerDependencies": { "web-tree-sitter": "0.25.10" } }, "sha512-utniPS7Qs+ObLycIvEltkGzCulV7JOcHOAVEEcRPdxt2qVVqZe5JlIi58lfKPf1hPF3NIPrmpQ1VUKv2o0wCoA=="],
 

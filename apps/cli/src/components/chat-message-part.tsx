@@ -1,5 +1,5 @@
 import { TextAttributes } from '@opentui/core';
-import { getExecutor } from '@lightcode/tools/execute';
+import { getExecutor, type ToolActivity } from '@lightcode/ai/client';
 import {
   getToolName,
   isReasoningUIPart,
@@ -9,7 +9,6 @@ import {
   type ToolUIPart,
   type UIMessage,
 } from 'ai';
-import type { ToolActivity } from '../lib/use-tool-runner';
 
 type ChatMessagePartProps = {
   part: UIMessage['parts'][number];

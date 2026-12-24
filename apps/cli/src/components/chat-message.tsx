@@ -1,6 +1,6 @@
 import { TextAttributes } from '@opentui/core';
 import type { UIMessage } from 'ai';
-import type { ToolActivity } from '../lib/use-tool-runner';
+import type { ToolActivity } from '@lightcode/ai/client';
 import { ChatMessagePart } from './chat-message-part';
 
 type ChatMessageProps = {
