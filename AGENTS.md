@@ -9,10 +9,33 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Name schemas `<thing>Schema` (camelCase) and their types `<Thing>` (PascalCase).
 
 ## Packages (`packages/`)
-- `packages/shared` (`@lightcode/shared`) holds only code shared by apps. Keep it minimal: small pure helpers and types, no deps, no build step.
+- `packages/shared` (`@lightcode/shared`) holds only code shared by apps. Keep it minimal: small pure helpers and types, no build step.
 - Export from `src/index.ts`; the package is consumed as TypeScript source.
-- Add code there only when two or more apps need it. Keep single-app code in the app.
+- `packages/ai` (`@lightcode/ai`) holds all AI code: tools, agent, system prompt, chat request schemas and the chat hook (see AI). Apps keep only UI, HTTP and database code.
+- Add code to `shared` only when two or more apps need it. Keep single-app code in the app.
 - Apps depend on it with `"@lightcode/shared": "workspace:*"`. Use `import type` for types.
+
+### AI (`packages/ai`)
+- Three entry points:
+  - `@lightcode/ai` → `src/index.ts`: tool definitions, `CodingMessage`, and the chat request schemas (`protocol.ts`). Safe to import anywhere.
+  - `@lightcode/ai/server` → `src/server/`: the agent, system prompt, `prepareMessages` (applies a request to the stored history) and `streamReply` (runs the agent, streams the response). **Server only**; no Hono or database code here.
+  - `@lightcode/ai/client` → `src/client/`: `useCodingChat` (transport, tool runner, approvals) and `summarizeToolCall` (one-line label for the UI). **CLI only**; no OpenTUI or Hono code here.
+- The server is hosted and must never load code that runs on the user's machine (`client/`, `execute.ts`, `executors.ts`); `src/boundary.test.ts` follows the imports and enforces this.
+- Each tool is a folder in `src/tools/`: `definition.ts` (name, description, `approval` and Zod input schema, `defineTool`) and `execute.ts` (the code that runs, `defineExecutor`). A definition never imports from an `execute.ts`.
+- The agent gets `toolDefinitions` without `execute`; the CLI runs the calls via `onToolCall` and sends the results back.
+- `approval` is set in `definition.ts`: `'ask'` waits for the user (Enter runs, Esc refuses), `'auto'` runs at once. The system prompt lists the `'ask'` tools from there, so never name them by hand. The approval UI stays in the CLI.
+- Every file path goes through `Workspace.resolve` (`tools/lib/workspace.ts`), which keeps the agent inside the directory the CLI started in (symlinks included). Never read or write a path without it.
+- `bash` can't be confined by a path check; its control is always asking, plus a minimal env and a timeout. It runs in its own process group so Esc and the timeout also stop its child processes.
+- `ai` is pinned to the same exact version in `packages/ai`, `apps/server` and `apps/cli`. Bump all together, with `@ai-sdk/*`.
+- Tests: `bun test` in `packages/ai`.
+
+#### Add a tool
+Example: `delete_files` (snake_case name, kebab-case folder). Paths are in `packages/ai/src/tools/`; the apps need no changes.
+1. `delete-files/definition.ts`: `defineTool({ name, description, approval, inputSchema })`.
+2. `registry.ts`: add `delete_files: deleteFiles`. `executors.ts` shows a type error until step 4.
+3. `delete-files/execute.ts`: `defineExecutor(definition, { summary, execute })`.
+4. `executors.ts`: add `delete_files: deleteFiles`.
+5. Run `bun run typecheck` from the root and `bun test` in `packages/ai`. Bun doesn't check types when it runs or builds, so these are what catch a missed step.
 
 ### Database (`packages/db`, `@lightcode/db`)
 - Holds the Prisma schema and client (the exception to "no deps"). Run `bun db:push` from the root after editing `prisma/schema.prisma`; it updates the local database and regenerates the client.
@@ -38,7 +61,7 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 ### Server calls
 - `hono` is pinned to the same exact version in `apps/server` and `apps/cli` (no `latest`): RPC types break when the two resolve different versions. Bump both together.
 - Call the server only through the typed Hono RPC client (`hc<AppType>`) in `src/lib/client.ts`, never raw `fetch`. Add one helper there per endpoint.
-- When a library makes the request itself (e.g. AI SDK `useChat` via `DefaultChatTransport`), export a URL helper from `client.ts` built via RPC (`client.api.x[':id'].y.$url({ param: { id } }).toString()`, e.g. `sessionMessagesUrl(id)`) and pass that; never hard-code a path. Only the path is type-checked this way, so keep the library's request body in sync with the server's Zod schema.
+- When a library makes the request itself (e.g. AI SDK `useChat` via `DefaultChatTransport`), export a URL helper from `client.ts` built via RPC (`client.api.x[':id'].y.$url({ param: { id } }).toString()`, e.g. `sessionMessagesUrl(id)`) and pass that; never hard-code a path. Only the path is type-checked this way, so type the request body with the schema the server validates (`SendMessageBody` from `@lightcode/ai`).
 
 ## Server (`apps/server`)
 - Serve by default-exporting `{ port, fetch: app.fetch }`; don't call `Bun.serve()`.
@@ -46,9 +69,10 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Every error response is `{ success: false, message }`. For client errors, throw `HTTPException` from `hono/http-exception` with the status (also from validator hooks and middleware `onError`); `app.onError()` formats it. Anything else becomes a 500.
 - Don't use the Hono CLI here: it runs the app under Node, which can't load the Prisma client or `Bun.*` calls. Check routes with `curl` against `bun run src/index.ts`.
 - Flat layout: `src/index.ts` (serve), `src/app.ts` (compose), `src/routes/<group>.ts` (one file per route group, no subfolders).
-- A route group file exports a chained `new Hono()` named `<group>Routes` (e.g. `sessionsRoutes` in `routes/sessions.ts`) with its Zod schemas at the top; its paths are relative to its mount point.
+- The agent (model, tools, stop rule, provider options, per-request instructions) is a `ToolLoopAgent` in `packages/ai/src/server/agent.ts`; change its settings there, not in the route. Routes only do HTTP and database work: they call `prepareMessages` and `streamReply`, and map `ChatRequestError` to a status.
+- A route group file exports a chained `new Hono()` named `<group>Routes` (e.g. `sessionsRoutes` in `routes/sessions.ts`) with its Zod schemas at the top (schemas the CLI also needs live in `packages/ai/src/protocol.ts`); its paths are relative to its mount point.
 - Mount each group in `src/app.ts` with `.route('/<group>', <group>Routes)` on the chained `app` (base path `/api`) so `AppType` carries its types to the CLI.
-- Sessions API: `POST /api/sessions {prompt}` creates a session (the server picks the id, the prompt becomes the title), `GET /api/sessions/:id` returns it with its messages as JSON, and `POST /api/sessions/:id/messages {message}` saves the new user message, loads the history and streams the reply in the same response. Unknown ids get a 404; clients never create session ids. Read and write sessions only through `src/session-store.ts`.
+- Sessions API: `POST /api/sessions {prompt}` creates a session (the server picks the id, the prompt becomes the title), `GET /api/sessions/:id` returns it with its messages as JSON, and `POST /api/sessions/:id/messages` takes `{message, environment}` (saves the new user message) or `{toolResults, environment}` (results the CLI got from running the tools the last reply asked for; applied only to that reply's pending tool calls), loads the history and streams the reply in the same response. `environment` is prompt text only, never a path. Unknown ids get a 404; clients never create session ids. Read and write sessions only through `src/session-store.ts`.
 - Validate request input (query, JSON body) with `zValidator` from `@hono/zod-validator` and a Zod schema, then read it via `c.req.valid(...)`, not `c.req.json()`/`c.req.query()`. Invalid input gets a 400 before the handler runs, and the types reach the CLI through `AppType`.
 
 ## Commits
@@ -70,5 +94,5 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Put lasting rules from a plan into this file.
 
 ## Testing
-- No tests yet. Use `bun test` if adding them.
+- Use `bun test`. So far only `packages/ai` has tests.
 - CLI screens can be tested headlessly with `testRender` from `@opentui/react/test-utils`.

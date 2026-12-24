@@ -7,6 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "typecheck": "tsc --noEmit",
     "db:generate": "prisma generate",
     "db:push": "bun --env-file=../../apps/server/.env prisma db push && prisma generate",
     "db:reset": "bun --env-file=../../apps/server/.env prisma db push --force-reset && prisma generate",

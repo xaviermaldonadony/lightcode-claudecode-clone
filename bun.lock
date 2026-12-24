@@ -9,7 +9,7 @@
       "name": "@lightcode/cli",
       "version": "1.0.0",
       "dependencies": {
-        "@ai-sdk/react": "^4.0.196",
+        "@lightcode/ai": "workspace:*",
         "@lightcode/shared": "workspace:*",
         "@opentui/core": "latest",
         "@opentui/react": "latest",
@@ -31,17 +31,35 @@
       "name": "@lightcode/server",
       "version": "1.0.0",
       "dependencies": {
-        "@ai-sdk/anthropic": "^4.0.115",
         "@hono/zod-validator": "^0.9.1",
+        "@lightcode/ai": "workspace:*",
         "@lightcode/db": "workspace:*",
         "@lightcode/shared": "workspace:*",
-        "ai": "^7.1.1",
+        "ai": "7.1.1",
         "hono": "5.0.2",
         "zod": "^4.6.7",
       },
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "latest",
+      },
+    },
+    "packages/ai": {
+      "name": "@lightcode/ai",
+      "version": "1.0.0",
+      "dependencies": {
+        "@ai-sdk/anthropic": "^4.0.115",
+        "@ai-sdk/react": "^4.0.196",
+        "ai": "7.1.1",
+        "zod": "^4.6.7",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "@types/react": ">=19.0.0",
+        "typescript": "latest",
+      },
+      "peerDependencies": {
+        "react": ">=19.0.0",
       },
     },
     "packages/db": {
@@ -60,6 +78,9 @@
     "packages/shared": {
       "name": "@lightcode/shared",
       "version": "1.0.0",
+      "devDependencies": {
+        "typescript": "7.0.2",
+      },
     },
   },
   "packages": {
@@ -82,6 +103,8 @@
     "@electric-sql/pglite-tools": ["@electric-sql/pglite-tools@0.3.3", "", { "peerDependencies": { "@electric-sql/pglite": "0.4.3" } }, "sha512-AlzLJTRJ8+UFgK8CmxIpyIpJ0+YaFw02IiOSdYrqxwPXdSyeIShz8aa9Tq+tYFXdPwcaMp/Fc80mQZ1dkOQ/wg=="],
 
     "@hono/zod-validator": ["@hono/zod-validator@0.9.1", "", { "peerDependencies": { "hono": ">=4.11.2", "zod": "^3.25.0 || ^4.0.0" } }, "sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw=="],
+
+    "@lightcode/ai": ["@lightcode/ai@workspace:packages/ai"],
 
     "@lightcode/cli": ["@lightcode/cli@workspace:apps/cli"],
 

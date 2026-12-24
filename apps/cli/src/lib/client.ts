@@ -1,6 +1,7 @@
 import { hc } from 'hono/client';
 import type { AppType } from '@lightcode/server/app';
-import { validateUIMessages, type UIMessage } from 'ai';
+import { toolDefinitions, type CodingMessage } from '@lightcode/ai';
+import { validateUIMessages } from 'ai';
 import { z } from 'zod';
 import { SERVER_URL } from './env';
 
@@ -25,7 +26,7 @@ export async function createSession(prompt: string): Promise<CreatedSession> {
 }
 
 const sessionSchema = z.object({ id: z.string(), title: z.string(), messages: z.array(z.unknown()) });
-export type Session = { id: string; title: string; messages: UIMessage[] };
+export type Session = { id: string; title: string; messages: CodingMessage[] };
 
 // The session with its saved messages; throws "Session not found." for an unknown id.
 export async function getSession(id: string): Promise<Session> {
@@ -33,7 +34,7 @@ export async function getSession(id: string): Promise<Session> {
   if (!res.ok) throw await errorFrom(res);
   const session = sessionSchema.parse(await res.json());
   // validateUIMessages rejects an empty array, and a new session has no messages yet.
-  const messages = session.messages.length ? await validateUIMessages({ messages: session.messages }) : [];
+  const messages = session.messages.length ? await validateUIMessages<CodingMessage>({ messages: session.messages, tools: toolDefinitions }) : [];
   return { ...session, messages };
 }
 

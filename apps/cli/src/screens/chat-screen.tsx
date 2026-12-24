@@ -1,8 +1,7 @@
-import { useChat } from '@ai-sdk/react';
+import { useCodingChat } from '@lightcode/ai/client';
 import { TextAttributes } from '@opentui/core';
 import { useKeyboard } from '@opentui/react';
-import { DefaultChatTransport } from 'ai';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useParams } from 'react-router';
 import { z } from 'zod';
 import { ChatLayout } from '../components/chat-layout';
@@ -58,41 +57,34 @@ export function ChatScreen() {
 type ChatSessionProps = { session: Session; prompt?: string };
 
 function ChatSession({ session, prompt }: ChatSessionProps) {
-  // The server loads the history, so send only the new message.
-  // Keep this body in sync with sendMessageSchema in apps/server/src/routes/sessions.ts.
-  const transport = useMemo(
-    () =>
-      new DefaultChatTransport({
-        api: sessionMessagesUrl(session.id),
-        prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1) } }),
-      }),
-    [session.id],
-  );
-
-  const { messages, sendMessage, status, error, stop } = useChat({
-    id: session.id,
-    messages: session.messages,
-    transport,
+  const chat = useCodingChat({
+    sessionId: session.id,
+    initialMessages: session.messages,
+    api: sessionMessagesUrl(session.id),
+    cwd: process.cwd(),
   });
-  const busy = status === 'submitted' || status === 'streaming';
 
   // Send the home screen's prompt once, and only into an empty session, so revisiting never resends it.
   const sent = useRef(false);
   useEffect(() => {
     if (!prompt || sent.current || session.messages.length > 0) return;
     sent.current = true;
-    void sendMessage({ text: prompt });
-  }, [prompt, sendMessage, session.messages.length]);
+    chat.send(prompt);
+  }, [prompt, chat, session.messages.length]);
 
-  // The textarea holds focus, so use Esc (not a bare letter) to stop a reply.
+  // The textarea holds focus, so use Enter/Esc (not bare letters). While a tool waits for approval,
+  // Enter runs it and Esc refuses it; otherwise Esc stops the reply and any running tools.
   useKeyboard((key) => {
-    if (key.name === 'escape' && busy) void stop();
+    if (chat.awaiting) {
+      if (key.name === 'return') return chat.approve();
+      if (key.name === 'escape') return chat.deny();
+    }
+    if (key.name === 'escape' && chat.busy) chat.stop();
   });
 
   function handleSubmit(text: string) {
     // Keep the input text while a reply is in flight.
-    if (busy) return false;
-    void sendMessage({ text });
+    if (!chat.send(text)) return false;
   }
 
   return (
@@ -100,18 +92,21 @@ function ChatSession({ session, prompt }: ChatSessionProps) {
       <ChatLayout
         footer={
           <>
-            {status === 'submitted' && <text attributes={TextAttributes.DIM}>Thinking...</text>}
-            {status === 'streaming' && <text attributes={TextAttributes.DIM}>Esc to stop</text>}
+            {chat.status === 'submitted' && <text attributes={TextAttributes.DIM}>Thinking...</text>}
+            {chat.status === 'streaming' && <text attributes={TextAttributes.DIM}>Esc to stop</text>}
+            {chat.awaiting && (
+              <text fg='yellow'>{`Run ${chat.awaiting.toolName}: ${chat.awaiting.summary}?  Enter to run, Esc to refuse`}</text>
+            )}
             <PromptInput onSubmit={handleSubmit} placeholder='Ask a follow-up...' />
           </>
         }
       >
         <text attributes={TextAttributes.DIM}>{session.title}</text>
-        {messages.map((message) => (
-          <ChatMessage key={message.id} message={message} />
+        {chat.messages.map((message) => (
+          <ChatMessage key={message.id} message={message} toolActivity={chat.toolActivity} idle={!chat.streaming} />
         ))}
         {/* Request and stream errors both land here; useChat has no error message part. */}
-        {error && <text fg='red'>{error.message}</text>}
+        {chat.error && <text fg='red'>{chat.error.message}</text>}
       </ChatLayout>
     </box>
   );
