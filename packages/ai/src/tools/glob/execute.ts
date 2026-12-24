@@ -2,8 +2,9 @@ import { stat } from 'node:fs/promises';
 import { MAX_GLOB_RESULTS } from '../lib/limits';
 import { scanFiles } from '../lib/scan';
 import { defineExecutor } from '../define-executor';
+import { glob as definition } from './definition';
 
-export const glob = defineExecutor('glob', {
+export const glob = defineExecutor(definition, {
   summary: ({ pattern }) => pattern,
   async execute({ pattern, path = '.' }, { ws }) {
     const files = await scanFiles(ws, ws.resolve(path), pattern);

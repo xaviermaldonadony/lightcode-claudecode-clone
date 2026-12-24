@@ -21,14 +21,21 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
   - `@lightcode/ai/server` → `src/server/`: the agent, system prompt, `prepareMessages` (applies a request to the stored history) and `streamReply` (runs the agent, streams the response). **Server only**; no Hono or database code here.
   - `@lightcode/ai/client` → `src/client/`: `useCodingChat` (transport, tool runner, approvals) and `summarizeToolCall` (one-line label for the UI). **CLI only**; no OpenTUI or Hono code here.
 - The server is hosted and must never load code that runs on the user's machine (`client/`, `execute.ts`, `executors.ts`); `src/boundary.test.ts` follows the imports and enforces this.
-- Each tool is a folder in `src/tools/`: `definition.ts` (description, `approval` and Zod input schema, `defineTool`) and `execute.ts` (the code that runs, `defineExecutor`). A definition never imports from an `execute.ts`.
-- Add a tool: a `src/tools/<name>/` folder with both files, a line in `registry.ts` and a line in `executors.ts`. Type checks fail until the executor exists. No app changes.
+- Each tool is a folder in `src/tools/`: `definition.ts` (name, description, `approval` and Zod input schema, `defineTool`) and `execute.ts` (the code that runs, `defineExecutor`). A definition never imports from an `execute.ts`.
 - The agent gets `toolDefinitions` without `execute`; the CLI runs the calls via `onToolCall` and sends the results back.
 - `approval` is set in `definition.ts`: `'ask'` waits for the user (Enter runs, Esc refuses), `'auto'` runs at once. The system prompt lists the `'ask'` tools from there, so never name them by hand. The approval UI stays in the CLI.
 - Every file path goes through `Workspace.resolve` (`tools/lib/workspace.ts`), which keeps the agent inside the directory the CLI started in (symlinks included). Never read or write a path without it.
 - `bash` can't be confined by a path check; its control is always asking, plus a minimal env and a timeout. It runs in its own process group so Esc and the timeout also stop its child processes.
 - `ai` is pinned to the same exact version in `packages/ai`, `apps/server` and `apps/cli`. Bump all together, with `@ai-sdk/*`.
 - Tests: `bun test` in `packages/ai`.
+
+#### Add a tool
+Example: `delete_files` (snake_case name, kebab-case folder). Paths are in `packages/ai/src/tools/`; the apps need no changes.
+1. `delete-files/definition.ts`: `defineTool({ name, description, approval, inputSchema })`.
+2. `registry.ts`: add `delete_files: deleteFiles`. `executors.ts` shows a type error until step 4.
+3. `delete-files/execute.ts`: `defineExecutor(definition, { summary, execute })`.
+4. `executors.ts`: add `delete_files: deleteFiles`.
+5. Run `bun run typecheck` from the root and `bun test` in `packages/ai`. Bun doesn't check types when it runs or builds, so these are what catch a missed step.
 
 ### Database (`packages/db`, `@lightcode/db`)
 - Holds the Prisma schema and client (the exception to "no deps"). Run `bun db:push` from the root after editing `prisma/schema.prisma`; it updates the local database and regenerates the client.

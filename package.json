@@ -7,6 +7,7 @@
     "packages/*"
   ],
   "scripts": {
+    "typecheck": "bun run --filter '*' typecheck",
     "dev:server": "bun --cwd apps/server dev",
     "dev:cli": "bun --cwd apps/cli dev",
     "start:server": "bun --cwd apps/server start",

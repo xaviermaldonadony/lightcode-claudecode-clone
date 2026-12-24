@@ -25,17 +25,19 @@ export const newMessageSchema = z.object({
   environment: environmentSchema,
 });
 
+// What a tool may return: it travels to the server as JSON.
+const toolOutputSchema = z.json();
+export type ToolResultOutput = z.infer<typeof toolOutputSchema>;
+
 // Applied only to tool calls still waiting in the last stored assistant message (see applyToolResults in server/history.ts).
 export const toolResultSchema = z.union([
-  z.object({ toolCallId: z.string().min(1).max(200), output: z.json() }),
+  z.object({ toolCallId: z.string().min(1).max(200), output: toolOutputSchema }),
   z.object({
     toolCallId: z.string().min(1).max(200),
     errorText: z.string().max(10_000),
   }),
 ]);
 export type ToolResult = z.infer<typeof toolResultSchema>;
-// What a tool may return: it travels to the server as JSON.
-export type ToolResultOutput = Extract<ToolResult, { output: unknown }>['output'];
 
 export const toolResultsSchema = z.object({
   toolResults: z.array(toolResultSchema).min(1).max(50),

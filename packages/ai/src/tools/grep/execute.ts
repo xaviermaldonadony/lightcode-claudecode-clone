@@ -2,8 +2,9 @@ import { MAX_GREP_FILE_BYTES, MAX_GREP_MATCHES, truncate } from '../lib/limits';
 import { looksBinary } from '../lib/looks-binary';
 import { scanFiles } from '../lib/scan';
 import { defineExecutor } from '../define-executor';
+import { grep as definition } from './definition';
 
-export const grep = defineExecutor('grep', {
+export const grep = defineExecutor(definition, {
   summary: ({ pattern }) => pattern,
   async execute({ pattern, path = '.', glob = '**/*' }, { ws, signal }) {
     let regex: RegExp;

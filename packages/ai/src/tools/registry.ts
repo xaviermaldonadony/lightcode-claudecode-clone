@@ -9,8 +9,13 @@ import { writeFile } from './write-file/definition';
 
 // The contract for the agent's tools, and the one place that lists them. The key is the tool's name.
 // The server declares them to the model (no execute); the CLI runs them on the user's machine.
-// To add a tool: a <name>/ folder with definition.ts and execute.ts, a line below, and a line in
-// executors.ts (which fails to type-check until it exists).
+//
+// To add a tool, e.g. delete_files:
+//   1. delete-files/definition.ts: its name, description, approval and input schema.
+//   2. A line below. executors.ts now has a type error until step 4.
+//   3. delete-files/execute.ts: the code that runs it.
+//   4. A line in executors.ts.
+// Then run `bun run typecheck` and `bun test`. The apps need no changes.
 export const toolDefinitions = {
   read_file: readFile,
   list_dir: listDir,

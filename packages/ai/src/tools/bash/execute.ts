@@ -1,10 +1,10 @@
 import { defineExecutor } from '../define-executor';
 import { truncate } from '../lib/limits';
-import { BASH_TIMEOUT_SECONDS } from './definition';
+import { BASH_TIMEOUT_SECONDS, bash as definition } from './definition';
 
 // Not sandboxed: a shell can reach anything the user can. The approval prompt is the control.
 // It runs in the workspace root with a minimal environment, so API keys in the CLI's env aren't passed on.
-export const bash = defineExecutor('bash', {
+export const bash = defineExecutor(definition, {
   summary: ({ command }) => command,
   async execute({ command }, { ws, signal }) {
     signal.throwIfAborted();

@@ -1,12 +1,20 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
-import { getExecutor } from './executors';
-import { isToolName, toolDefinitions, type ToolName } from './registry';
+import { isToolName, toolDefinitions } from './registry';
 
 describe('toolDefinitions', () => {
-  // Also catches an executor registered under another tool's name, which type checks allow.
-  test('each has the executor of the same name', () => {
-    for (const name of Object.keys(toolDefinitions)) expect(getExecutor(name)?.name, name).toBe(name as ToolName);
+  // Type checks can't see a tool folder that nothing imports, so a forgotten one is caught here.
+  const folders = readdirSync(import.meta.dir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && entry.name !== 'lib')
+    .map((entry) => entry.name);
+
+  test.each(folders)('%s/ is a complete, registered tool', async (folder) => {
+    expect(existsSync(join(import.meta.dir, folder, 'execute.ts')), 'has an execute.ts').toBe(true);
+    const exported: unknown[] = Object.values(await import(`./${folder}/definition`));
+    const registered = Object.values(toolDefinitions).some((definition) => exported.includes(definition));
+    expect(registered, 'is listed in registry.ts').toBe(true);
   });
 
   test('each has a description and an object input schema', () => {

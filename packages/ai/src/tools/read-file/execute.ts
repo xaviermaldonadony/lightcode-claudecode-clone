@@ -2,8 +2,9 @@ import { stat } from 'node:fs/promises';
 import { MAX_READ_LINES, truncate } from '../lib/limits';
 import { looksBinary } from '../lib/looks-binary';
 import { defineExecutor } from '../define-executor';
+import { readFile as definition } from './definition';
 
-export const readFile = defineExecutor('read_file', {
+export const readFile = defineExecutor(definition, {
   summary: ({ path }) => path,
   async execute({ path, offset = 1, limit = MAX_READ_LINES }, { ws }) {
     const absolute = ws.resolve(path);

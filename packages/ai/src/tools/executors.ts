@@ -9,8 +9,8 @@ import type { Executor } from './define-executor';
 import { writeFile } from './write-file/execute';
 
 // The code that runs each tool on the user's machine. CLI only: the hosted server must never import this.
-// `satisfies` makes this fail to type-check when a tool in ./registry has no executor here.
-const executors = {
+// The type says: every tool in ./registry has its own executor here. A missing or mixed-up one is a type error.
+const executors: { [Name in ToolName]: Executor<Name> } = {
   read_file: readFile,
   list_dir: listDir,
   glob,
@@ -18,7 +18,7 @@ const executors = {
   write_file: writeFile,
   edit_file: editFile,
   bash,
-} satisfies Record<ToolName, Executor>;
+};
 
 // The executor for a tool name from the model, or undefined for a name we don't have.
 export function getExecutor(name: string): Executor | undefined {

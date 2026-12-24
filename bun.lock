@@ -78,6 +78,9 @@
     "packages/shared": {
       "name": "@lightcode/shared",
       "version": "1.0.0",
+      "devDependencies": {
+        "typescript": "7.0.2",
+      },
     },
   },
   "packages": {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool } from '../define-tool';
 
 export const editFile = defineTool({
+  name: 'edit_file',
   description:
     'Replace text in an existing file. old_string must match exactly once, unless replace_all is true. Read the file first.',
   approval: 'ask',

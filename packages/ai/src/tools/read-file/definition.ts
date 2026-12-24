@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool } from '../define-tool';
 
 export const readFile = defineTool({
+  name: 'read_file',
   description:
     'Read a text file in the workspace. Returns numbered lines. Use offset and limit to page through large files.',
   approval: 'auto',

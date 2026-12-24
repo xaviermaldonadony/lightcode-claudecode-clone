@@ -2,8 +2,9 @@ import { readdir } from 'node:fs/promises';
 import { isIgnored } from '../lib/scan';
 import { MAX_LIST_ENTRIES } from '../lib/limits';
 import { defineExecutor } from '../define-executor';
+import { listDir as definition } from './definition';
 
-export const listDir = defineExecutor('list_dir', {
+export const listDir = defineExecutor(definition, {
   summary: ({ path }) => path ?? '.',
   async execute({ path = '.' }, { ws }) {
     const entries = await readdir(ws.resolve(path), { withFileTypes: true }).catch(() => {

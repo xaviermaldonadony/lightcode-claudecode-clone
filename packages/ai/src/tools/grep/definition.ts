@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { defineTool } from '../define-tool';
 
 export const grep = defineTool({
+  name: 'grep',
   description: "Search file contents with a regular expression. Returns 'path:line:text' matches.",
   approval: 'auto',
   inputSchema: z.object({
