@@ -4,7 +4,6 @@ import { MAX_LIST_ENTRIES } from '../lib/limits';
 import { defineExecutor } from '../define-executor';
 
 export const listDir = defineExecutor('list_dir', {
-  approval: 'auto',
   summary: ({ path }) => path ?? '.',
   async execute({ path = '.' }, { ws }) {
     const entries = await readdir(ws.resolve(path), { withFileTypes: true }).catch(() => {

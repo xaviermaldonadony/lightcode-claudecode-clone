@@ -4,7 +4,6 @@ import { looksBinary } from '../lib/looks-binary';
 import { defineExecutor } from '../define-executor';
 
 export const readFile = defineExecutor('read_file', {
-  approval: 'auto',
   summary: ({ path }) => path,
   async execute({ path, offset = 1, limit = MAX_READ_LINES }, { ws }) {
     const absolute = ws.resolve(path);

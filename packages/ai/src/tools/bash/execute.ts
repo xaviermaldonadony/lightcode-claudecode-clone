@@ -1,14 +1,14 @@
-import { BASH_TIMEOUT_MS, truncate } from '../lib/limits';
 import { defineExecutor } from '../define-executor';
+import { truncate } from '../lib/limits';
+import { BASH_TIMEOUT_SECONDS } from './definition';
 
 // Not sandboxed: a shell can reach anything the user can. The approval prompt is the control.
 // It runs in the workspace root with a minimal environment, so API keys in the CLI's env aren't passed on.
 export const bash = defineExecutor('bash', {
-  approval: 'ask',
   summary: ({ command }) => command,
   async execute({ command }, { ws, signal }) {
     signal.throwIfAborted();
-    const timeout = AbortSignal.timeout(BASH_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(BASH_TIMEOUT_SECONDS * 1000);
     const stop = AbortSignal.any([signal, timeout]);
     const proc = Bun.spawn(['bash', '-c', command], {
       cwd: ws.root,
@@ -36,7 +36,7 @@ export const bash = defineExecutor('bash', {
     signal.throwIfAborted();
     return {
       exitCode,
-      ...(timeout.aborted ? { timedOut: `Killed after ${BASH_TIMEOUT_MS / 1000}s.` } : {}),
+      ...(timeout.aborted ? { timedOut: `Killed after ${BASH_TIMEOUT_SECONDS}s.` } : {}),
       stdout: truncate(stdout),
       stderr: truncate(stderr),
     };

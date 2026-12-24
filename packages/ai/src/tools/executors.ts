@@ -24,3 +24,8 @@ const executors = {
 export function getExecutor(name: string): Executor | undefined {
   return isToolName(name) ? executors[name] : undefined;
 }
+
+// What a tool call works on, in one line (a path, or the command). Empty for an unknown tool or incomplete input.
+export function summarizeToolCall(name: string, input: unknown): string {
+  return getExecutor(name)?.summarize(input) ?? '';
+}

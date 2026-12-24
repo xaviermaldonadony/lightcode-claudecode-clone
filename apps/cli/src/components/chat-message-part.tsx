@@ -1,5 +1,5 @@
 import { TextAttributes } from '@opentui/core';
-import { getExecutor, type ToolActivity } from '@lightcode/ai/client';
+import { summarizeToolCall, type ToolActivity } from '@lightcode/ai/client';
 import {
   getToolName,
   isReasoningUIPart,
@@ -28,7 +28,7 @@ function ToolPart({ part, activity, idle }: { part: ToolUIPart | DynamicToolUIPa
   const failed = part.state === 'output-error';
   const name = getToolName(part);
   // What the tool is working on (a path, or the command), shown next to its name.
-  const summary = getExecutor(name)?.summarize(part.input) ?? '';
+  const summary = summarizeToolCall(name, part.input);
   const label = `${name}${summary ? ` ${summary}` : ''}`;
   return (
     <text fg={failed ? 'red' : activity === 'awaiting' ? 'yellow' : undefined} attributes={failed || activity === 'awaiting' ? undefined : TextAttributes.DIM}>

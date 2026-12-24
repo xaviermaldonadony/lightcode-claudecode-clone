@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { UIMessage } from 'ai';
-import { applyToolResults, ToolResultsError, withoutUnfinishedToolCalls } from './history';
+import { applyToolResults, ChatRequestError, prepareMessages } from './history';
+import { toModelMessages } from './stream-reply';
 
 const user: UIMessage = { id: 'u', role: 'user', parts: [{ type: 'text', text: 'hi' }] };
 
@@ -16,7 +17,7 @@ function reasonOf(run: () => unknown) {
   try {
     run();
   } catch (error) {
-    if (error instanceof ToolResultsError) return error.reason;
+    if (error instanceof ChatRequestError) return error.reason;
     throw error;
   }
   return null;
@@ -59,10 +60,48 @@ describe('applyToolResults', () => {
   });
 });
 
-test('withoutUnfinishedToolCalls drops unfinished calls and messages left empty', () => {
+describe('prepareMessages', () => {
+  const environment = { cwd: '/w', platform: 'darwin' };
+  const failure = (stored: unknown[], body: Parameters<typeof prepareMessages>[1]) =>
+    prepareMessages(stored, body).then(
+      () => null,
+      (error: unknown) => error,
+    );
+
+  test('adds a new user message to the history', async () => {
+    const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text', text: 'next' }] };
+    const { messages, newMessage } = await prepareMessages([user], { message, environment });
+    expect(messages.map(({ id }) => id)).toEqual(['u', 'n']);
+    expect(newMessage?.id).toBe('n');
+  });
+
+  test('points at the bad part of an invalid message', async () => {
+    const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text' }] };
+    const error = await failure([user], { message, environment });
+    expect(error).toMatchObject({ reason: 'invalid' });
+    expect(error instanceof ChatRequestError && error.issues[0]?.path.slice(0, 2)).toEqual(['message', 'parts']);
+  });
+
+  test('fills in tool results, and refuses them in a new session', async () => {
+    const toolResults = [{ toolCallId: '1', output: 'x' }];
+    const { messages, newMessage } = await prepareMessages([user, assistant(waiting('1'))], { toolResults, environment });
+    expect(messages[1]?.parts[1]).toMatchObject({ state: 'output-available', output: 'x' });
+    expect(newMessage).toBeUndefined();
+    expect(await failure([], { toolResults, environment })).toMatchObject({ reason: 'not-waiting' });
+  });
+
+  test('bad stored history is not blamed on the client', async () => {
+    const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text', text: 'next' }] };
+    const error = await failure([{ id: 'x', role: 'user', parts: [{ type: 'text' }] }], { message, environment });
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(ChatRequestError);
+  });
+});
+
+test('toModelMessages drops unfinished tool calls and messages left empty', async () => {
   const text = { type: 'text' as const, text: 'ok' };
-  expect(withoutUnfinishedToolCalls([user, assistant(waiting('1')), assistant(text, waiting('2'))])).toEqual([
-    user,
-    assistant(text),
+  expect(await toModelMessages([user, assistant(waiting('1')), assistant(text, waiting('2'))])).toEqual([
+    { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+    { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
   ]);
 });

@@ -3,7 +3,6 @@ import { dirname } from 'node:path';
 import { defineExecutor } from '../define-executor';
 
 export const writeFile = defineExecutor('write_file', {
-  approval: 'ask',
   summary: ({ path }) => path,
   async execute({ path, content }, { ws }) {
     const absolute = ws.resolve(path);

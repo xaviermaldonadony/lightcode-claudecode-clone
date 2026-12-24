@@ -4,7 +4,6 @@ import { scanFiles } from '../lib/scan';
 import { defineExecutor } from '../define-executor';
 
 export const glob = defineExecutor('glob', {
-  approval: 'auto',
   summary: ({ pattern }) => pattern,
   async execute({ pattern, path = '.' }, { ws }) {
     const files = await scanFiles(ws, ws.resolve(path), pattern);

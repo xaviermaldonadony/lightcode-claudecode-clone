@@ -18,15 +18,15 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 ### AI (`packages/ai`)
 - Three entry points:
   - `@lightcode/ai` → `src/index.ts`: tool definitions, `CodingMessage`, and the chat request schemas (`protocol.ts`). Safe to import anywhere.
-  - `@lightcode/ai/server` → `src/server/`: the agent, system prompt and stored-history helpers. **Server only**; no Hono or database code here.
-  - `@lightcode/ai/client` → `src/client/`: `useCodingChat` (transport, tool runner, approvals) and `getExecutor`. **CLI only**; no OpenTUI or Hono code here.
+  - `@lightcode/ai/server` → `src/server/`: the agent, system prompt, `prepareMessages` (applies a request to the stored history) and `streamReply` (runs the agent, streams the response). **Server only**; no Hono or database code here.
+  - `@lightcode/ai/client` → `src/client/`: `useCodingChat` (transport, tool runner, approvals) and `summarizeToolCall` (one-line label for the UI). **CLI only**; no OpenTUI or Hono code here.
 - The server is hosted and must never load code that runs on the user's machine (`client/`, `execute.ts`, `executors.ts`); `src/boundary.test.ts` follows the imports and enforces this.
-- Each tool is a folder in `src/tools/`: `definition.ts` (description and Zod input schema, `defineTool`) and `execute.ts` (the code that runs, `defineExecutor`). A definition never imports from an `execute.ts`.
+- Each tool is a folder in `src/tools/`: `definition.ts` (description, `approval` and Zod input schema, `defineTool`) and `execute.ts` (the code that runs, `defineExecutor`). A definition never imports from an `execute.ts`.
 - Add a tool: a `src/tools/<name>/` folder with both files, a line in `registry.ts` and a line in `executors.ts`. Type checks fail until the executor exists. No app changes.
 - The agent gets `toolDefinitions` without `execute`; the CLI runs the calls via `onToolCall` and sends the results back.
-- `approval: 'ask'` waits for the user (Enter runs, Esc refuses); `'auto'` runs at once. The approval UI stays in the CLI.
+- `approval` is set in `definition.ts`: `'ask'` waits for the user (Enter runs, Esc refuses), `'auto'` runs at once. The system prompt lists the `'ask'` tools from there, so never name them by hand. The approval UI stays in the CLI.
 - Every file path goes through `Workspace.resolve` (`tools/lib/workspace.ts`), which keeps the agent inside the directory the CLI started in (symlinks included). Never read or write a path without it.
-- `bash` can't be confined by a path check; its control is always asking, plus a minimal env and a timeout.
+- `bash` can't be confined by a path check; its control is always asking, plus a minimal env and a timeout. It runs in its own process group so Esc and the timeout also stop its child processes.
 - `ai` is pinned to the same exact version in `packages/ai`, `apps/server` and `apps/cli`. Bump all together, with `@ai-sdk/*`.
 - Tests: `bun test` in `packages/ai`.
 
@@ -62,7 +62,7 @@ Bun monorepo: use Bun only, not npm, yarn, or pnpm. Scripts are in the root and 
 - Every error response is `{ success: false, message }`. For client errors, throw `HTTPException` from `hono/http-exception` with the status (also from validator hooks and middleware `onError`); `app.onError()` formats it. Anything else becomes a 500.
 - Don't use the Hono CLI here: it runs the app under Node, which can't load the Prisma client or `Bun.*` calls. Check routes with `curl` against `bun run src/index.ts`.
 - Flat layout: `src/index.ts` (serve), `src/app.ts` (compose), `src/routes/<group>.ts` (one file per route group, no subfolders).
-- The agent (model, tools, stop rule, provider options, per-request instructions) is a `ToolLoopAgent` in `packages/ai/src/server/agent.ts`; change its settings there, not in the route.
+- The agent (model, tools, stop rule, provider options, per-request instructions) is a `ToolLoopAgent` in `packages/ai/src/server/agent.ts`; change its settings there, not in the route. Routes only do HTTP and database work: they call `prepareMessages` and `streamReply`, and map `ChatRequestError` to a status.
 - A route group file exports a chained `new Hono()` named `<group>Routes` (e.g. `sessionsRoutes` in `routes/sessions.ts`) with its Zod schemas at the top (schemas the CLI also needs live in `packages/ai/src/protocol.ts`); its paths are relative to its mount point.
 - Mount each group in `src/app.ts` with `.route('/<group>', <group>Routes)` on the chained `app` (base path `/api`) so `AppType` carries its types to the CLI.
 - Sessions API: `POST /api/sessions {prompt}` creates a session (the server picks the id, the prompt becomes the title), `GET /api/sessions/:id` returns it with its messages as JSON, and `POST /api/sessions/:id/messages` takes `{message, environment}` (saves the new user message) or `{toolResults, environment}` (results the CLI got from running the tools the last reply asked for; applied only to that reply's pending tool calls), loads the history and streams the reply in the same response. `environment` is prompt text only, never a path. Unknown ids get a 404; clients never create session ids. Read and write sessions only through `src/session-store.ts`.

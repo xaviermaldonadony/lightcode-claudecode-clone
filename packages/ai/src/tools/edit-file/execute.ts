@@ -1,7 +1,6 @@
 import { defineExecutor } from '../define-executor';
 
 export const editFile = defineExecutor('edit_file', {
-  approval: 'ask',
   summary: ({ path }) => path,
   async execute({ path, old_string, new_string, replace_all = false }, { ws }) {
     if (old_string === new_string) throw new Error('old_string and new_string are identical.');

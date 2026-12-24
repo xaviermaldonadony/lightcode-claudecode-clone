@@ -4,7 +4,6 @@ import { scanFiles } from '../lib/scan';
 import { defineExecutor } from '../define-executor';
 
 export const grep = defineExecutor('grep', {
-  approval: 'auto',
   summary: ({ pattern }) => pattern,
   async execute({ pattern, path = '.', glob = '**/*' }, { ws, signal }) {
     let regex: RegExp;

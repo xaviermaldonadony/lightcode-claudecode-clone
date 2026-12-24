@@ -5,7 +5,6 @@ export const MAX_LIST_ENTRIES = 500;
 export const MAX_GLOB_RESULTS = 200;
 export const MAX_GREP_MATCHES = 200;
 export const MAX_GREP_FILE_BYTES = 1_000_000;
-export const BASH_TIMEOUT_MS = 30_000;
 
 export function truncate(text: string, max = MAX_OUTPUT_CHARS): string {
   if (text.length <= max) return text;
