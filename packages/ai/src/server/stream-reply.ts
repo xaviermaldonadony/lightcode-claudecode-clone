@@ -6,8 +6,10 @@ import {
   type LanguageModelUsage,
   type UIMessage,
 } from 'ai';
+import type { Mode } from '../modes';
 import type { Environment } from '../protocol';
 import { codingAgent } from './agent';
+import { modePartToText } from './mode-part';
 
 // How a reply ended, for the caller to save.
 export type ReplyEnd = {
@@ -21,6 +23,7 @@ export type ReplyEnd = {
 
 type StreamReplyOptions = {
   messages: UIMessage[];
+  mode: Mode;
   environment: Environment;
   // Stops the model, e.g. when the client disconnects.
   abortSignal: AbortSignal;
@@ -34,16 +37,16 @@ function errorText(error: unknown): string {
 // The history as the model sees it. A cancelled reply can stop mid-tool (e.g. the user quit before
 // approving). The database keeps that call, but Claude rejects a call without a result, so drop it here.
 export function toModelMessages(messages: UIMessage[]) {
-  return convertToModelMessages(messages, { ignoreIncompleteToolCalls: true });
+  return convertToModelMessages(messages, { ignoreIncompleteToolCalls: true, convertDataPart: modePartToText });
 }
 
 // Runs the agent on the session's messages and streams its reply as the HTTP response useChat expects.
-export async function streamReply({ messages, environment, abortSignal, onFinish }: StreamReplyOptions): Promise<Response> {
+export async function streamReply({ messages, mode, environment, abortSignal, onFinish }: StreamReplyOptions): Promise<Response> {
   // Set by the agent's onEnd, which runs before the UI stream's onEnd. Stays unset on failure or cancel.
   let usage: LanguageModelUsage | undefined;
   const result = await codingAgent.stream({
     messages: await toModelMessages(messages),
-    options: environment,
+    options: { mode, environment },
     abortSignal,
     onEnd: (event) => {
       usage = event.totalUsage;

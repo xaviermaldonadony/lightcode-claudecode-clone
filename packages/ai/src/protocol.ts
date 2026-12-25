@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { modeNames } from './modes';
 
 // The body of POST /api/sessions/:id/messages: the server validates it, the CLI's transport is typed by it.
 
@@ -12,6 +13,9 @@ export const environmentSchema = z.object({
 });
 export type Environment = z.infer<typeof environmentSchema>;
 
+// What the agent may do in this turn (see modes.ts).
+export const modeSchema = z.enum(modeNames);
+
 // The client sends either a new user message, or (after the CLI ran the tools the model asked for)
 // the results of those tool calls. The server loads the rest of the session itself.
 // Shape check only; validateUIMessages does the strict per-message validation.
@@ -22,6 +26,7 @@ export const newMessageSchema = z.object({
     role: z.literal('user'),
     parts: z.array(z.unknown()).min(1),
   }),
+  mode: modeSchema,
   environment: environmentSchema,
 });
 
@@ -41,6 +46,7 @@ export type ToolResult = z.infer<typeof toolResultSchema>;
 
 export const toolResultsSchema = z.object({
   toolResults: z.array(toolResultSchema).min(1).max(50),
+  mode: modeSchema,
   environment: environmentSchema,
 });
 

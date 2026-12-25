@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { isToolInMode, modes, type Mode } from '../modes';
 import type { ToolResultOutput } from '../protocol';
 import type { Executor } from '../tools/define-executor';
 import { getExecutor } from '../tools/executors';
@@ -20,8 +21,8 @@ function messageOf(error: unknown): string {
 }
 
 // Runs the tools the model asks for, on this machine. 'auto' tools start at once; 'ask' tools wait for approve()/deny(),
-// one at a time. Every call ends with exactly one report(): an output, or an errorText the model can read.
-export function useToolRunner(workspace: Workspace, report: (output: ToolOutput) => void) {
+// one at a time. A tool outside the turn's mode is refused, whatever the server sent. Every call ends with exactly one report(): an output, or an errorText the model can read.
+export function useToolRunner(workspace: Workspace, getMode: () => Mode, report: (output: ToolOutput) => void) {
   // Calls waiting for approval, oldest first. The ref is the truth and the state mirrors it for
   // rendering: two key presses before a re-render must not approve the same call twice.
   const pendingRef = useRef<Call[]>([]);
@@ -70,11 +71,17 @@ export function useToolRunner(workspace: Workspace, report: (output: ToolOutput)
         report({ toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, errorText: `Unknown tool: ${toolCall.toolName}` });
         return;
       }
+      const mode = getMode();
+      if (!isToolInMode(mode, executor.name)) {
+        const errorText = `${executor.name} is not available in ${modes[mode].label} mode.`;
+        report({ toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, errorText });
+        return;
+      }
       const call = { toolCallId: toolCall.toolCallId, toolName: toolCall.toolName, input: toolCall.input, executor };
       if (executor.approval === 'auto') start(call);
       else setPending([...pendingRef.current, call]);
     },
-    [report, setPending, start],
+    [getMode, report, setPending, start],
   );
 
   const approve = useCallback(() => {

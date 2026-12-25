@@ -35,7 +35,17 @@ Example: `delete_files` (snake_case name, kebab-case folder). Paths are in `pack
 2. `registry.ts`: add `delete_files: deleteFiles`. `executors.ts` shows a type error until step 4.
 3. `delete-files/execute.ts`: `defineExecutor(definition, { summary, execute })`.
 4. `executors.ts`: add `delete_files: deleteFiles`.
-5. Run `bun run typecheck` from the root and `bun test` in `packages/ai`. Bun doesn't check types when it runs or builds, so these are what catch a missed step.
+5. If the tool is read-only, add it to `plan` in `src/modes.ts`. `build` gets every tool by itself.
+6. Run `bun run typecheck` from the root and `bun test` in `packages/ai`. Bun doesn't check types when it runs or builds, so these are what catch a missed step.
+
+#### Modes
+- A mode (`build`, `plan`) is a set of tools plus system prompt rules. `packages/ai/src/modes.ts` is the only list: the `Mode` type, `modeSchema`, the Shift+Tab order and the prompt all come from it, so never list mode names elsewhere.
+- `tools` is an allowlist. `plan` is read-only: no `bash`, and no tool that changes anything.
+- The mode is enforced twice: the agent only declares the mode's tools (`activeTools`), and the CLI's tool runner refuses any other call.
+- `useCodingChat` fixes the mode per turn in `send(text, mode)`, tool results included. Shift+Tab only changes the next message.
+- The server saves each user message's mode as a `data-mode` part (`server/mode-part.ts`) and shows it to the model, so it knows which mode earlier turns ran in.
+- Validate stored history against all `toolDefinitions`, not the mode's: earlier turns may have used other tools.
+- Add a mode: an entry in `modes`, and a color in `apps/cli/src/components/mode-indicator.tsx` (a type error until then).
 
 ### Database (`packages/db`, `@lightcode/db`)
 - Holds the Prisma schema and client (the exception to "no deps"). Run `bun db:push` from the root after editing `prisma/schema.prisma`; it updates the local database and regenerates the client.
@@ -72,7 +82,7 @@ Example: `delete_files` (snake_case name, kebab-case folder). Paths are in `pack
 - The agent (model, tools, stop rule, provider options, per-request instructions) is a `ToolLoopAgent` in `packages/ai/src/server/agent.ts`; change its settings there, not in the route. Routes only do HTTP and database work: they call `prepareMessages` and `streamReply`, and map `ChatRequestError` to a status.
 - A route group file exports a chained `new Hono()` named `<group>Routes` (e.g. `sessionsRoutes` in `routes/sessions.ts`) with its Zod schemas at the top (schemas the CLI also needs live in `packages/ai/src/protocol.ts`); its paths are relative to its mount point.
 - Mount each group in `src/app.ts` with `.route('/<group>', <group>Routes)` on the chained `app` (base path `/api`) so `AppType` carries its types to the CLI.
-- Sessions API: `POST /api/sessions {prompt}` creates a session (the server picks the id, the prompt becomes the title), `GET /api/sessions/:id` returns it with its messages as JSON, and `POST /api/sessions/:id/messages` takes `{message, environment}` (saves the new user message) or `{toolResults, environment}` (results the CLI got from running the tools the last reply asked for; applied only to that reply's pending tool calls), loads the history and streams the reply in the same response. `environment` is prompt text only, never a path. Unknown ids get a 404; clients never create session ids. Read and write sessions only through `src/session-store.ts`.
+- Sessions API: `POST /api/sessions {prompt}` creates a session (the server picks the id, the prompt becomes the title), `GET /api/sessions/:id` returns it with its messages as JSON, and `POST /api/sessions/:id/messages` takes `{message, mode, environment}` (saves the new user message) or `{toolResults, mode, environment}` (results the CLI got from running the tools the last reply asked for; applied only to that reply's pending tool calls), loads the history and streams the reply in the same response. `environment` is prompt text only, never a path; `mode` picks the agent's tools. Unknown ids get a 404; clients never create session ids. Read and write sessions only through `src/session-store.ts`.
 - Validate request input (query, JSON body) with `zValidator` from `@hono/zod-validator` and a Zod schema, then read it via `c.req.valid(...)`, not `c.req.json()`/`c.req.query()`. Invalid input gets a 400 before the handler runs, and the types reach the CLI through `AppType`.
 
 ## Commits

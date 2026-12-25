@@ -2,6 +2,7 @@ import { isToolUIPart, safeValidateUIMessages, validateUIMessages, type UIMessag
 import { z } from 'zod';
 import type { SendMessageBody, ToolResult } from '../protocol';
 import { toolDefinitions } from '../tools/registry';
+import { withModePart } from './mode-part';
 
 // The client sent something that is malformed or doesn't fit the stored history. The route turns this into an HTTP error.
 export class ChatRequestError extends Error {
@@ -34,7 +35,8 @@ export async function prepareMessages(
       const issues = cause instanceof z.ZodError ? cause.issues.map((i) => ({ ...i, path: ['message', ...i.path.slice(1)] })) : [];
       throw new ChatRequestError('invalid', 'Invalid message.', issues);
     }
-    const messages = await validateUIMessages({ messages: [...stored, body.message], tools: toolDefinitions });
+    const added = checked.data.map((message) => withModePart(message, body.mode));
+    const messages = await validateUIMessages({ messages: [...stored, ...added], tools: toolDefinitions });
     return { messages, newMessage: messages.at(-1) };
   }
 

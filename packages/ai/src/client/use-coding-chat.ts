@@ -1,7 +1,8 @@
 import { useChat } from '@ai-sdk/react';
 import { lastAssistantMessageIsCompleteWithToolCalls } from 'ai';
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import type { CodingMessage } from '../messages';
+import { defaultMode, type Mode } from '../modes';
 import { createWorkspace } from '../tools/lib/workspace';
 import type { ToolName } from '../tools/registry';
 import { createCodingTransport } from './transport';
@@ -22,16 +23,22 @@ type CodingChatOptions = {
 export function useCodingChat({ sessionId, initialMessages, api, cwd }: CodingChatOptions) {
   const workspace = useMemo(() => createWorkspace(cwd), [cwd]);
 
+  // The mode of the current turn, set by send(). Tool results go back in the same mode, even if the user has
+  // picked another one since. The ref is the truth (requests read it) and the state mirrors it for rendering.
+  const turnModeRef = useRef<Mode>(defaultMode);
+  const [turnMode, setTurnMode] = useState<Mode>(defaultMode);
+  const getMode = useCallback(() => turnModeRef.current, []);
+
   // Tool calls whose results the server hasn't seen yet; they are sent with the next request.
   const unsent = useRef(new Set<string>());
   // Set after useChat, because addToolOutput comes from it while the runner is needed to create it.
   const reportRef = useRef<(output: ToolOutput) => void>(() => {});
   const report = useCallback((output: ToolOutput) => reportRef.current(output), []);
-  const runner = useToolRunner(workspace, report);
+  const runner = useToolRunner(workspace, getMode, report);
 
   const transport = useMemo(
-    () => createCodingTransport({ api, cwd: workspace.root, unsent: unsent.current }),
-    [api, workspace],
+    () => createCodingTransport({ api, cwd: workspace.root, getMode, unsent: unsent.current }),
+    [api, getMode, workspace],
   );
 
   const chat = useChat<CodingMessage>({
@@ -64,16 +71,20 @@ export function useCodingChat({ sessionId, initialMessages, api, cwd }: CodingCh
     error: chat.error,
     streaming,
     busy,
+    // The mode the current (or last) turn runs in.
+    turnMode,
     // Tool calls waiting for approval or running, by tool call id.
     toolActivity: runner.activity,
     // The tool call that needs approve() or deny() next, if any.
     awaiting: runner.awaiting,
     approve: runner.approve,
     deny: runner.deny,
-    // Sends a user message. Returns false, sending nothing, while busy.
-    send(text: string): boolean {
+    // Sends a user message; the whole turn runs in this mode. Returns false, sending nothing, while busy.
+    send(text: string, mode: Mode): boolean {
       if (busy) return false;
       runner.resume();
+      turnModeRef.current = mode;
+      setTurnMode(mode);
       void chat.sendMessage({ text });
       return true;
     },

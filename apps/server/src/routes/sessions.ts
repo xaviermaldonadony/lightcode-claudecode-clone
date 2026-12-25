@@ -99,6 +99,7 @@ export const sessionsRoutes = new Hono()
       try {
         return await streamReply({
           messages,
+          mode: body.mode,
           environment: body.environment,
           // Aborts when the client disconnects (e.g. Esc in the CLI).
           abortSignal: c.req.raw.signal,

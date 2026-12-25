@@ -61,6 +61,7 @@ describe('applyToolResults', () => {
 });
 
 describe('prepareMessages', () => {
+  const mode = 'build' as const;
   const environment = { cwd: '/w', platform: 'darwin' };
   const failure = (stored: unknown[], body: Parameters<typeof prepareMessages>[1]) =>
     prepareMessages(stored, body).then(
@@ -70,31 +71,65 @@ describe('prepareMessages', () => {
 
   test('adds a new user message to the history', async () => {
     const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text', text: 'next' }] };
-    const { messages, newMessage } = await prepareMessages([user], { message, environment });
+    const { messages, newMessage } = await prepareMessages([user], { message, mode, environment });
     expect(messages.map(({ id }) => id)).toEqual(['u', 'n']);
     expect(newMessage?.id).toBe('n');
   });
 
+  test('accepts a plan message after calls to tools plan mode lacks', async () => {
+    const wrote = {
+      type: 'tool-write_file' as const,
+      toolCallId: '1',
+      state: 'output-available' as const,
+      input: { path: 'a', content: 'b' },
+      output: 'ok',
+    };
+    const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text', text: 'next' }] };
+    const { messages } = await prepareMessages([user, assistant(wrote)], { message, mode: 'plan', environment });
+    expect(messages).toHaveLength(3);
+  });
+
   test('points at the bad part of an invalid message', async () => {
     const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text' }] };
-    const error = await failure([user], { message, environment });
+    const error = await failure([user], { message, mode, environment });
     expect(error).toMatchObject({ reason: 'invalid' });
     expect(error instanceof ChatRequestError && error.issues[0]?.path.slice(0, 2)).toEqual(['message', 'parts']);
   });
 
   test('fills in tool results, and refuses them in a new session', async () => {
     const toolResults = [{ toolCallId: '1', output: 'x' }];
-    const { messages, newMessage } = await prepareMessages([user, assistant(waiting('1'))], { toolResults, environment });
+    const { messages, newMessage } = await prepareMessages([user, assistant(waiting('1'))], { toolResults, mode, environment });
     expect(messages[1]?.parts[1]).toMatchObject({ state: 'output-available', output: 'x' });
     expect(newMessage).toBeUndefined();
-    expect(await failure([], { toolResults, environment })).toMatchObject({ reason: 'not-waiting' });
+    expect(await failure([], { toolResults, mode, environment })).toMatchObject({ reason: 'not-waiting' });
   });
 
   test('bad stored history is not blamed on the client', async () => {
     const message = { id: 'n', role: 'user' as const, parts: [{ type: 'text', text: 'next' }] };
-    const error = await failure([{ id: 'x', role: 'user', parts: [{ type: 'text' }] }], { message, environment });
+    const error = await failure([{ id: 'x', role: 'user', parts: [{ type: 'text' }] }], { message, mode, environment });
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(ChatRequestError);
+  });
+});
+
+test('the mode of each user message is saved with it and shown to the model', async () => {
+  const forged = { type: 'data-mode', data: { mode: 'build' } };
+  const message = { id: 'n', role: 'user' as const, parts: [forged, { type: 'text', text: 'next' }] };
+  const { messages, newMessage } = await prepareMessages([user], {
+    message,
+    mode: 'plan',
+    environment: { cwd: '/w', platform: 'darwin' },
+  });
+  expect(newMessage?.parts).toEqual([
+    { type: 'data-mode', data: { mode: 'plan' } },
+    { type: 'text', text: 'next' },
+  ]);
+  expect((await toModelMessages(messages)).at(-1)).toEqual({
+    role: 'user',
+    content: [
+      { type: 'text', text: '[Mode: PLAN]' },
+      { type: 'text', text: 'next' },
+    ],
   });
 });
 

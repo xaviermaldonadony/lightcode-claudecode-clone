@@ -1,3 +1,4 @@
+import { modeSchema, type Mode } from '@lightcode/ai';
 import { useCodingChat } from '@lightcode/ai/client';
 import { TextAttributes } from '@opentui/core';
 import { useKeyboard } from '@opentui/react';
@@ -6,11 +7,13 @@ import { useLocation, useParams } from 'react-router';
 import { z } from 'zod';
 import { ChatLayout } from '../components/chat-layout';
 import { ChatMessage } from '../components/chat-message';
+import { ModeIndicator } from '../components/mode-indicator';
 import { PromptInput } from '../components/prompt-input';
 import { getSession, sessionMessagesUrl, type Session } from '../lib/client';
+import { useMode } from '../lib/use-mode';
 
-// Set by the home screen for a new session: the prompt to send as its first message.
-export const chatStateSchema = z.object({ prompt: z.string().trim().min(1).optional() });
+// Set by the home screen for a new session: the prompt to send as its first message, and the mode to start in.
+export const chatStateSchema = z.object({ prompt: z.string().trim().min(1).optional(), mode: modeSchema.optional() });
 export type ChatState = z.infer<typeof chatStateSchema>;
 
 const chatParamsSchema = z.object({ id: z.string().min(1) });
@@ -22,7 +25,7 @@ export function ChatScreen() {
   const params = chatParamsSchema.safeParse(useParams());
   const id = params.success ? params.data.id : null;
   const state = chatStateSchema.safeParse(useLocation().state);
-  const prompt = state.success ? state.data.prompt : undefined;
+  const { prompt, mode }: ChatState = state.success ? state.data : {};
 
   const [loaded, setLoaded] = useState<Loaded>({ status: 'loading' });
 
@@ -51,12 +54,14 @@ export function ChatScreen() {
   }
 
   // key: a different session gets a fresh useChat with its own history.
-  return <ChatSession key={loaded.session.id} session={loaded.session} prompt={prompt} />;
+  return <ChatSession key={loaded.session.id} session={loaded.session} prompt={prompt} initialMode={mode} />;
 }
 
-type ChatSessionProps = { session: Session; prompt?: string };
+type ChatSessionProps = { session: Session; prompt?: string; initialMode?: Mode };
 
-function ChatSession({ session, prompt }: ChatSessionProps) {
+function ChatSession({ session, prompt, initialMode }: ChatSessionProps) {
+  // For the next message; a running turn keeps the mode it was sent with (chat.turnMode).
+  const mode = useMode({ initial: initialMode });
   const chat = useCodingChat({
     sessionId: session.id,
     initialMessages: session.messages,
@@ -69,8 +74,8 @@ function ChatSession({ session, prompt }: ChatSessionProps) {
   useEffect(() => {
     if (!prompt || sent.current || session.messages.length > 0) return;
     sent.current = true;
-    chat.send(prompt);
-  }, [prompt, chat, session.messages.length]);
+    chat.send(prompt, mode);
+  }, [prompt, mode, chat, session.messages.length]);
 
   // The textarea holds focus, so use Enter/Esc (not bare letters). While a tool waits for approval,
   // Enter runs it and Esc refuses it; otherwise Esc stops the reply and any running tools.
@@ -84,7 +89,7 @@ function ChatSession({ session, prompt }: ChatSessionProps) {
 
   function handleSubmit(text: string) {
     // Keep the input text while a reply is in flight.
-    if (!chat.send(text)) return false;
+    if (!chat.send(text, mode)) return false;
   }
 
   return (
@@ -98,6 +103,7 @@ function ChatSession({ session, prompt }: ChatSessionProps) {
               <text fg='yellow'>{`Run ${chat.awaiting.toolName}: ${chat.awaiting.summary}?  Enter to run, Esc to refuse`}</text>
             )}
             <PromptInput onSubmit={handleSubmit} placeholder='Ask a follow-up...' />
+            <ModeIndicator mode={mode} pending={chat.busy && chat.turnMode !== mode} />
           </>
         }
       >
