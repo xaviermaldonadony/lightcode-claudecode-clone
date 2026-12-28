@@ -1,4 +1,4 @@
-import { modeSchema, type Mode } from '@lightcode/ai';
+import { getMessageMode, modeSchema, type Mode } from '@lightcode/ai';
 import { useCodingChat } from '@lightcode/ai/client';
 import { TextAttributes } from '@opentui/core';
 import { useKeyboard } from '@opentui/react';
@@ -7,7 +7,6 @@ import { useLocation, useParams } from 'react-router';
 import { z } from 'zod';
 import { ChatLayout } from '../components/chat-layout';
 import { ChatMessage } from '../components/chat-message';
-import { ModeIndicator } from '../components/mode-indicator';
 import { PromptInput } from '../components/prompt-input';
 import { getSession, sessionMessagesUrl, type Session } from '../lib/client';
 import { useMode } from '../lib/use-mode';
@@ -61,7 +60,9 @@ type ChatSessionProps = { session: Session; prompt?: string; initialMode?: Mode 
 
 function ChatSession({ session, prompt, initialMode }: ChatSessionProps) {
   // For the next message; a running turn keeps the mode it was sent with (chat.turnMode).
-  const mode = useMode({ initial: initialMode });
+  // A resumed session starts in the mode of the last message the user sent.
+  const lastUserMessage = session.messages.findLast((message) => message.role === 'user');
+  const mode = useMode({ initial: initialMode ?? (lastUserMessage && getMessageMode(lastUserMessage)) });
   const chat = useCodingChat({
     sessionId: session.id,
     initialMessages: session.messages,
@@ -102,8 +103,12 @@ function ChatSession({ session, prompt, initialMode }: ChatSessionProps) {
             {chat.awaiting && (
               <text fg='yellow'>{`Run ${chat.awaiting.toolName}: ${chat.awaiting.summary}?  Enter to run, Esc to refuse`}</text>
             )}
-            <PromptInput onSubmit={handleSubmit} placeholder='Ask a follow-up...' />
-            <ModeIndicator mode={mode} pending={chat.busy && chat.turnMode !== mode} />
+            <PromptInput
+              mode={mode}
+              modePending={chat.busy && chat.turnMode !== mode}
+              onSubmit={handleSubmit}
+              placeholder='Ask a follow-up...'
+            />
           </>
         }
       >

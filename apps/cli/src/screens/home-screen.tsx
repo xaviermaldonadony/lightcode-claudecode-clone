@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { TextAttributes } from '@opentui/core';
 import { generatePath, useNavigate } from 'react-router';
 import { HomeHeader } from '../components/home-header';
-import { ModeIndicator } from '../components/mode-indicator';
 import { PromptInput } from '../components/prompt-input';
 import { createSession } from '../lib/client';
 import { useMode } from '../lib/use-mode';
@@ -55,9 +54,8 @@ export function HomeScreen() {
   return (
     <box alignItems='center' justifyContent='center' flexGrow={1} gap={1} paddingX={2}>
       <HomeHeader />
-      <box width='100%' maxWidth={72}>
-        <PromptInput onSubmit={handleSubmit} />
-        <ModeIndicator mode={mode} />
+      <box width='100%' maxWidth={75}>
+        <PromptInput mode={mode} onSubmit={handleSubmit} />
       </box>
       {creating && <text attributes={TextAttributes.DIM}>Creating session...</text>}
       {error && <text fg='red'>{error}</text>}

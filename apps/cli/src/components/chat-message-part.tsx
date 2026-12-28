@@ -1,4 +1,3 @@
-import { TextAttributes } from '@opentui/core';
 import { summarizeToolCall, type ToolActivity } from '@lightcode/ai/client';
 import {
   getToolName,
@@ -9,6 +8,12 @@ import {
   type ToolUIPart,
   type UIMessage,
 } from 'ai';
+import type { ReactNode } from 'react';
+import { SplitBorder } from './border';
+
+const BAR_COLOR = '#393939';
+const MUTED_COLOR = '#808080';
+const THINKING_COLOR = '#f5a742';
 
 type ChatMessagePartProps = {
   part: UIMessage['parts'][number];
@@ -16,11 +21,40 @@ type ChatMessagePartProps = {
   idle: boolean;
 };
 
+// Sets thinking and tool calls apart from the reply's plain text.
+function LeftBar({ children }: { children: ReactNode }) {
+  return (
+    <box border={['left']} borderColor={BAR_COLOR} customBorderChars={SplitBorder.customBorderChars} paddingLeft={1}>
+      {children}
+    </box>
+  );
+}
+
 // Renders text, reasoning and tool parts; other part types (files, sources, data, ...) are ignored.
 export function ChatMessagePart({ part, toolActivity, idle }: ChatMessagePartProps) {
   if (isTextUIPart(part)) return <text>{part.text}</text>;
-  if (isReasoningUIPart(part)) return <text attributes={TextAttributes.DIM}>{part.text}</text>;
-  if (isToolUIPart(part)) return <ToolPart part={part} activity={toolActivity.get(part.toolCallId)} idle={idle} />;
+  if (isReasoningUIPart(part)) {
+    // No text yet (or none at all): no empty bar.
+    const reasoning = part.text.trim();
+    if (!reasoning) return null;
+    // A part cut off by Esc can stay 'streaming', so idle also ends it.
+    const thinking = part.state === 'streaming' && !idle;
+    return (
+      <LeftBar>
+        <box gap={1}>
+          <text fg={THINKING_COLOR}>{thinking ? 'Thinking' : 'Thought'}</text>
+          <text fg={MUTED_COLOR}>{reasoning}</text>
+        </box>
+      </LeftBar>
+    );
+  }
+  if (isToolUIPart(part)) {
+    return (
+      <LeftBar>
+        <ToolPart part={part} activity={toolActivity.get(part.toolCallId)} idle={idle} />
+      </LeftBar>
+    );
+  }
   return null;
 }
 
@@ -31,7 +65,7 @@ function ToolPart({ part, activity, idle }: { part: ToolUIPart | DynamicToolUIPa
   const summary = summarizeToolCall(name, part.input);
   const label = `${name}${summary ? ` ${summary}` : ''}`;
   return (
-    <text fg={failed ? 'red' : activity === 'awaiting' ? 'yellow' : undefined} attributes={failed || activity === 'awaiting' ? undefined : TextAttributes.DIM}>
+    <text fg={failed ? 'red' : activity === 'awaiting' ? 'yellow' : MUTED_COLOR}>
       {`${label}: ${toolStatus(part, activity, idle)}`}
     </text>
   );

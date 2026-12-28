@@ -1,11 +1,9 @@
 import type { UIMessage } from 'ai';
-import { z } from 'zod';
+import { modePartSchema } from '../mode-part';
 import { modes, type Mode } from '../modes';
-import { modeSchema } from '../protocol';
 
 // Records in each user message which mode its turn runs in. Without it the model can't tell that an earlier
-// edit was made in BUILD, and apologizes for it in PLAN. Saved with the message's parts; the CLI doesn't show it.
-const modePartSchema = z.object({ type: z.literal('data-mode'), data: z.object({ mode: modeSchema }) });
+// edit was made in BUILD, and apologizes for it in PLAN. Saved with the message's parts; the CLI only uses it to color the message.
 
 // Replaces any mode part already in the message, so a client can't send its own.
 export function withModePart(message: UIMessage, mode: Mode): UIMessage {

@@ -1,4 +1,5 @@
 import type { UIMessage } from 'ai';
+import type { Mode } from './modes';
 import type { ToolResultOutput } from './protocol';
 import type { ToolInput, ToolName } from './tools/registry';
 
@@ -6,6 +7,6 @@ import type { ToolInput, ToolName } from './tools/registry';
 // the tools are declared without execute, so there is no result type to infer.
 export type CodingMessage = UIMessage<
   unknown,
-  never,
+  { mode: { mode: Mode } },
   { [Name in ToolName]: { input: ToolInput<Name>; output: ToolResultOutput } }
 >;
