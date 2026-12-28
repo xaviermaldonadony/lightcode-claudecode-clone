@@ -3,8 +3,8 @@ import { zValidator } from '@hono/zod-validator';
 import { bodyLimit } from 'hono/body-limit';
 import { HTTPException } from 'hono/http-exception';
 import { z } from 'zod';
-import { sendMessageSchema } from '@lightcode/ai';
-import { ChatRequestError, modelId, prepareMessages, streamReply } from '@lightcode/ai/server';
+import { sendMessageSchema, model } from '@lightcode/ai';
+import { ChatRequestError, prepareMessages, streamReply } from '@lightcode/ai/server';
 import {
   createSession,
   failRun,
@@ -95,7 +95,7 @@ export const sessionsRoutes = new Hono()
       const { messages, newMessage } = await prepareMessages(await loadHistory(sessionId), body).catch((error: unknown) => {
         throw toHttpError(error);
       });
-      const runId = await startRun({ sessionId, model: modelId, message: newMessage });
+      const runId = await startRun({ sessionId, model: model.id, message: newMessage });
       try {
         return await streamReply({
           messages,

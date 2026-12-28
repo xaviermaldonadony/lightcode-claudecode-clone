@@ -1,20 +1,19 @@
 import { anthropic } from '@ai-sdk/anthropic';
 import { isStepCount, ToolLoopAgent, type LanguageModel } from 'ai';
 import { z } from 'zod';
+import { model } from '../model';
 import { modes } from '../modes';
 import { environmentSchema, modeSchema } from '../protocol';
 import { toolDefinitions } from '../tools/registry';
 import { buildInstructions } from './system-prompt';
 
-export const modelId = 'claude-haiku-5-5';
-
 // What each request sets.
 const callOptionsSchema = z.object({ mode: modeSchema, environment: environmentSchema });
 
 // The tools and loop settings. The mode picks the active tools, and the instructions are built per request.
-export function createCodingAgent(model: LanguageModel) {
+export function createCodingAgent(languageModel: LanguageModel) {
   return new ToolLoopAgent({
-    model,
+    model: languageModel,
     // No execute: tool calls stream to the CLI, which runs them and sends the results back.
     tools: toolDefinitions,
     // A step is one model call; the tool loop continues in a new request after the CLI answers,
@@ -36,4 +35,4 @@ export function createCodingAgent(model: LanguageModel) {
   });
 }
 
-export const codingAgent = createCodingAgent(anthropic(modelId));
+export const codingAgent = createCodingAgent(anthropic(model.id));

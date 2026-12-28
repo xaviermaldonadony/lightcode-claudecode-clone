@@ -85,7 +85,8 @@ export function useCodingChat({ sessionId, initialMessages, api, cwd }: CodingCh
       runner.resume();
       turnModeRef.current = mode;
       setTurnMode(mode);
-      void chat.sendMessage({ text });
+      // The server sets its own mode part; this one is for showing the message before a reload.
+      void chat.sendMessage({ parts: [{ type: 'data-mode', data: { mode } }, { type: 'text', text }] });
       return true;
     },
     // Stops the reply, aborts running tools and refuses waiting ones.
